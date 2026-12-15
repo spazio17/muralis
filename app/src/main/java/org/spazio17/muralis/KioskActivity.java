@@ -2842,7 +2842,7 @@ public final class KioskActivity extends Activity {
                 Toast.makeText(this, "Not saved: " + refused + ".", Toast.LENGTH_LONG).show();
                 return;
             }
-            draftDashboard(KioskCommandDispatcher.DASHBOARD_CAMERAS, integrationDraft);
+            draftDashboard(KioskCommandDispatcher.DASHBOARD_CAMERAS);
             Toast.makeText(this, "Cameras: " + value, Toast.LENGTH_SHORT).show();
         });
         card.addView(choices, matchWrapClose());
@@ -2965,7 +2965,7 @@ public final class KioskActivity extends Activity {
             // A dashboard that shows the app already switches to the new one at once.
             applyKioskPolicy();
             KioskService.publishTelemetrySoon(this);
-            draftDashboard(KioskCommandDispatcher.DASHBOARD_APP, integrationDraft);
+            draftDashboard(KioskCommandDispatcher.DASHBOARD_APP);
             Toast.makeText(this, "App: " + AppLock.labelOf(this, value), Toast.LENGTH_SHORT).show();
         });
         card.addView(apps, matchWrapClose());
@@ -3305,8 +3305,8 @@ public final class KioskActivity extends Activity {
         if (definition == null) {
             LinearLayout card = card(theme, instance == null ? "Integration" : instance.name);
             TextView note = new FlushText(this);
-            note.setText("This version of Muralis does not have this integration. A newer"
-                    + " version added the integration.");
+            note.setText("This version of Muralis does not have this integration: it comes"
+                    + " from a newer version, or it was removed.");
             note.setTextColor(theme.subtext);
             card.addView(note, matchWrap());
             if (instance != null) {
@@ -3446,14 +3446,6 @@ public final class KioskActivity extends Activity {
             buttons.add(remove);
         }
         card.addView(fittingButtonRow(buttons.toArray(new Button[0])), matchWrap());
-        if (!fresh && Integrations.hasPage(instance.definition)) {
-            // Its own page, the dashboard's fourth answer: how it looks is set there.
-            String pageOf = instance.id;
-            Button options = textButtonOnward(theme, "Clock options");
-            options.setOnClickListener(view -> showClockOptionsPage(pageOf,
-                    () -> showIntegrationsPage(null)));
-            card.addView(buttonRow(options), matchWrap());
-        }
         LinearLayout.LayoutParams answerParams = matchWrap();
         answerParams.topMargin = dp(8);
         card.addView(answer, answerParams);
@@ -4086,38 +4078,26 @@ public final class KioskActivity extends Activity {
 
         LinearLayout dashboardCard = sectionBody(theme);
         // What the dashboard shows, first and as a choice: the web page and its address, an app
-        // (App lock), cameras, or an integration's own page. Picking an answer only shows it
-        // and its settings, as a draft; the Dashboard's one Save, or Open dashboard, stores the
-        // choice and the panel switches (Juri, 2026-10-27). Each answer's own pages (Page
-        // options, Choose the app, the cameras, an integration's options) store their own
-        // settings and never switch the dashboard.
+        // (App lock), or cameras. Picking an answer only shows it and its settings, as a draft;
+        // the Dashboard's one Save, or Open dashboard, stores the choice and the panel switches
+        // (dashboard review, 2026-10-27). Each answer's own pages (Page options, Choose the app,
+        // the cameras) store their own settings and never switch the dashboard.
         String storedKey = KioskConfig.dashboardShowsOf(this);
         String draftKey = dashboardDraft != null ? dashboardDraft : storedKey;
-        java.util.List<Integrations.Instance> pages = BitcoinClockPage.pageInstances(this);
-        String storedIntegration = KioskConfig.dashboardIntegrationOf(this);
-        String draftIntegration = integrationDraft != null ? integrationDraft
-                : Integrations.pageInstance(pages, storedIntegration) != null ? storedIntegration
-                : pages.isEmpty() ? "" : pages.get(0).id;
         boolean showsApp = KioskCommandDispatcher.DASHBOARD_APP.equals(draftKey);
         boolean showsCameras = KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(draftKey);
-        boolean showsIntegration = KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(draftKey);
-        boolean showsPage = !showsApp && !showsCameras && !showsIntegration;
+        boolean showsPage = !showsApp && !showsCameras;
         String chosenApp = KioskConfig.chosenAppOf(this);
         String chosenCameras = KioskConfig.dashboardCamerasOf(this);
-        // Cameras, the third answer, once there is a camera or a group to show; Integration, the
-        // fourth, once an integration with a page of its own is added (the Bitcoin clock).
+        // Cameras, the third answer, once there is a camera or a group to show.
         boolean offerCameras = KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(storedKey)
                 || !KioskConfig.camerasOf(this).isEmpty()
                 || !KioskConfig.cameraGroupsOf(this).isEmpty();
-        boolean offerIntegration = KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(storedKey)
-                || !pages.isEmpty();
         LinearLayout.LayoutParams showsParams = matchWrapClose();
         showsParams.topMargin = dp(8);
         java.util.List<String[]> offered = new java.util.ArrayList<>();
         for (String[] choice : KioskCommandDispatcher.DASHBOARD_WORDS) {
-            if ((!KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(choice[0]) || offerCameras)
-                    && (!KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(choice[0])
-                            || offerIntegration)) {
+            if (!KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(choice[0]) || offerCameras) {
                 offered.add(choice);
             }
         }
@@ -4130,7 +4110,7 @@ public final class KioskActivity extends Activity {
             }
         }
         dashboardCard.addView(segmentedChoice(theme, offeredWords, shownIndex, index -> {
-            draftDashboard(offered.get(index)[0], integrationDraft);
+            draftDashboard(offered.get(index)[0]);
             redrawThisScreen();
         }), showsParams);
         // While the draft differs from the glass, what the glass shows now.
@@ -4151,44 +4131,6 @@ public final class KioskActivity extends Activity {
                     chosenCameras.isEmpty() ? "No camera chosen yet" : chosenCameras,
                     "Choose the cameras", null, this::showCameraViewPage, false, true),
                     matchWrapClose());
-        }
-        if (showsIntegration) {
-            // One row each: the radio chooses what the dashboard shows, the gear opens that
-            // integration's own options, chosen or not (Emmet's sketch, 2026-10-27).
-            for (Integrations.Instance pageItem : pages) {
-                RadioButton pick = new RadioButton(this);
-                pick.setChecked(pageItem.id.equals(draftIntegration));
-                pick.setButtonTintList(selectionTint(theme));
-                pick.setContentDescription(pageItem.name);
-                pick.setOnClickListener(view -> {
-                    draftDashboard(KioskCommandDispatcher.DASHBOARD_INTEGRATION, pageItem.id);
-                    redrawThisScreen();
-                });
-                ImageButton gear = iconButton(theme, R.drawable.ic_sensor_tune,
-                        pageItem.name + " options");
-                gear.setOnClickListener(view -> showClockOptionsPage(pageItem.id));
-                LinearLayout row = new LinearLayout(this);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setMinimumHeight(dp(64));
-                row.addView(pick, new LinearLayout.LayoutParams(dp(48), dp(48)));
-                LinearLayout words = new LinearLayout(this);
-                words.setOrientation(LinearLayout.VERTICAL);
-                TextView name = new FlushText(this);
-                name.setText(pageItem.name);
-                name.setTextColor(theme.text);
-                name.setTextSize(16);
-                words.addView(name);
-                TextView look = new FlushText(this);
-                look.setText(clockLine(KioskConfig.clockOptionsOf(this, pageItem.id)));
-                look.setTextColor(theme.subtext);
-                look.setTextSize(14);
-                words.addView(look);
-                words.setOnClickListener(view -> pick.performClick());
-                row.addView(words, new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                row.addView(gear);
-                dashboardCard.addView(row, matchWrapClose());
-            }
         }
         // The box holds what is stored and nothing else; the example is a hint. It used to be
         // prefilled with a smart-home address as real text, so a fresh panel saved and loaded
@@ -8337,9 +8279,6 @@ public final class KioskActivity extends Activity {
         if (!KioskConfig.shownCamerasOf(this).isEmpty()) {
             return "Cameras: " + KioskConfig.shownCamerasOf(this);
         }
-        if (!KioskConfig.shownIntegrationOf(this).isEmpty()) {
-            return BitcoinClockPage.nameOf(this, KioskConfig.shownIntegrationOf(this));
-        }
         String host = config.dashboardUrl.replaceFirst("^[a-z]+://", "").replaceFirst("/.*$", "");
         return host.isEmpty() ? "No dashboard yet" : host;
     }
@@ -8953,45 +8892,34 @@ public final class KioskActivity extends Activity {
 
     /** The Dashboard choice picked but not saved; null while it is the stored one. */
     private String dashboardDraft;
-    /** The integration picked for the dashboard but not saved; null while it is the stored one. */
-    private String integrationDraft;
     /** The stored choice the draft started from, so a change made elsewhere meanwhile shows. */
     private String dashboardDraftBase;
-    /** The stored integration the draft started from, for the same reason. */
-    private String integrationDraftBase;
 
     /** Picks an answer as a draft; the draft goes away when it is what is stored. */
-    private void draftDashboard(String shows, String integration) {
+    private void draftDashboard(String shows) {
         String stored = KioskConfig.dashboardShowsOf(this);
         if (dashboardDraftBase == null) {
             dashboardDraftBase = stored;
-            integrationDraftBase = KioskConfig.dashboardIntegrationOf(this);
         }
         dashboardDraft = shows.equals(stored) ? null : shows;
-        String storedIntegration = KioskConfig.dashboardIntegrationOf(this);
-        integrationDraft = integration == null || integration.equals(storedIntegration)
-                ? null : integration;
-        if (dashboardDraft == null && integrationDraft == null) {
+        if (dashboardDraft == null) {
             dashboardDraftBase = null;
         }
     }
 
-    /** Whether the Dashboard choice or its integration differs from what is stored. */
+    /** Whether the Dashboard choice differs from what is stored. */
     private boolean dashboardPending() {
-        return dashboardDraft != null || integrationDraft != null;
+        return dashboardDraft != null;
     }
 
     /** Forgets the Dashboard draft: saved, or the settings left for the dashboard. */
     private void dropDashboardDraft() {
         dashboardDraft = null;
-        integrationDraft = null;
         dashboardDraftBase = null;
-        integrationDraftBase = null;
     }
 
     /**
-     * Stores the Dashboard: the integration picked, the address typed for a web page, then the
-     * choice, through the service as a command would, so the same checks apply. Null when
+     * Stores the Dashboard: the address typed for a web page, then the choice, through the service as a command would, so the same checks apply. Null when
      * stored, else why not; refused whole when the dashboard changed elsewhere since the draft
      * began.
      */
@@ -9001,19 +8929,12 @@ public final class KioskActivity extends Activity {
             return "the service is not running";
         }
         String stored = KioskConfig.dashboardShowsOf(this);
-        if (dashboardDraftBase != null && (!dashboardDraftBase.equals(stored)
-                || !integrationDraftBase.equals(KioskConfig.dashboardIntegrationOf(this)))) {
+        if (dashboardDraftBase != null && !dashboardDraftBase.equals(stored)) {
             dropDashboardDraft();
             return "the dashboard was changed elsewhere while this page was open. The dashboard now shows "
-                    + wordOf(KioskCommandDispatcher.DASHBOARD_WORDS, stored);
+                    + KioskCommandDispatcher.wordOf(KioskCommandDispatcher.DASHBOARD_WORDS, stored);
         }
         String key = dashboardDraft != null ? dashboardDraft : stored;
-        if (KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(key) && integrationDraft != null) {
-            String refused = service.setDashboardIntegration(integrationDraft);
-            if (refused != null) {
-                return refused;
-            }
-        }
         if (KioskCommandDispatcher.DASHBOARD_PAGE.equals(key) && typedUrl != null) {
             String url = normalizeUrl(typedUrl);
             if (!url.equals(KioskConfig.load(this).dashboardUrl)) {
@@ -9039,616 +8960,6 @@ public final class KioskActivity extends Activity {
         }
         dropDashboardDraft();
         return null;
-    }
-
-    /** A Bitcoin clock's style in a few words, for its Dashboard row: "Flip · 6 screens". */
-    private static String clockLine(BitcoinClock.Options options) {
-        int on = 0;
-        for (BitcoinClock.Screen screen : options.screens) {
-            on += screen.on ? 1 : 0;
-        }
-        return wordOf(BitcoinClock.STYLE_WORDS, options.style) + " · " + on
-                + (on == 1 ? " screen" : " screens");
-    }
-
-    /** The Clock options page's preview, destroyed with the page. */
-    private WebView clockPreview;
-
-    /** The Clock options group that is open; one at a time, kept across a redraw. */
-    private String clockOpenGroup = "";
-    /** Where Clock options leaves to: the settings, or the Integrations page it came from. */
-    private Runnable clockBack;
-
-    /**
-     * Clock options: how the Bitcoin clock's page looks, laid out as page editors are (Juri's
-     * decisions of 2026-10-26 on Emmet's sketch): the live preview always in view, on the right
-     * from 840 dp and pinned on top below that, and the options in one column of groups, one
-     * open at a time, each closed group saying its value. Save is pinned under the groups;
-     * leaving with changes not saved asks first.
-     */
-    private void showClockOptionsPage(String instanceId) {
-        showClockOptionsPage(instanceId, this::showSettings);
-    }
-
-    /**
-     * Opens Clock options with every group closed, so each one's value line shows; {@code back}
-     * is where leaving goes.
-     */
-    private void showClockOptionsPage(String instanceId, Runnable back) {
-        BitcoinClock.Options stored = KioskConfig.clockOptionsOf(this, instanceId);
-        clockOpenGroup = "";
-        clockBack = back;
-        showClockOptionsPage(instanceId, stored, stored.toJson());
-    }
-
-    private void showClockOptionsPage(String instanceId, BitcoinClock.Options draft,
-            String baseline) {
-        currentScreen = () -> showClockOptionsPage(instanceId, draft, baseline);
-        Runnable leaveTo = clockBack == null ? this::showSettings : clockBack;
-        // The seconds box, read on leaving too: a value typed but not usable is not in the
-        // draft, and leaving must still ask before it is lost.
-        EditText[] secondsBox = new EditText[1];
-        Runnable leave = () -> {
-            boolean typed = secondsBox[0] != null && !secondsBox[0].getText().toString().trim()
-                    .equals(String.valueOf(draft.seconds));
-            if (draft.toJson().equals(baseline) && !typed) {
-                leaveTo.run();
-                return;
-            }
-            hideKeyboardIfShown();
-            showConfirm("Discard your changes?", "The changes you made will not be kept.",
-                    "Discard", true, leaveTo,
-                    () -> showClockOptionsPage(instanceId, draft, baseline));
-        };
-        LinearLayout page = subPage(BitcoinClockPage.nameOf(this, instanceId) + " options", leave);
-        KioskTheme theme = currentTheme();
-        boolean wide = widthClass() == 2;
-        Runnable redraw = () -> redrawInPlace(
-                () -> showClockOptionsPage(instanceId, draft, baseline));
-
-        // The groups' value lines and the "Not saved" mark follow every change.
-        java.util.Map<String, TextView> values = new java.util.LinkedHashMap<>();
-        TextView notSaved = new FlushText(this);
-        notSaved.setText("Not saved");
-        notSaved.setTextColor(theme.subtext);
-        notSaved.setTextSize(14);
-        Runnable changed = () -> {
-            if (clockPreview != null) {
-                clockPreview.evaluateJavascript("window.clockPreview&&window.clockPreview("
-                        + "{options:" + draft.toJson() + "})", null);
-            }
-            for (java.util.Map.Entry<String, TextView> line : values.entrySet()) {
-                line.getValue().setText(clockGroupValue(line.getKey(), draft));
-            }
-            notSaved.setVisibility(draft.toJson().equals(baseline) ? View.INVISIBLE
-                    : View.VISIBLE);
-        };
-
-        // The preview: the page itself in the panel's own shape, fitted into its place.
-        android.util.DisplayMetrics screen = getResources().getDisplayMetrics();
-        float shape = (float) screen.heightPixels / Math.max(1, screen.widthPixels);
-        int narrowCap = Math.round(screen.heightPixels * (contentWidthDp() >= 600 ? 0.3f : 0.22f));
-        FrameLayout box = new FrameLayout(this) {
-            @Override
-            protected void onMeasure(int widthSpec, int heightSpec) {
-                int width = MeasureSpec.getSize(widthSpec);
-                int room = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
-                        ? narrowCap : MeasureSpec.getSize(heightSpec);
-                if (!wide) {
-                    // A band across the whole width: the clock is a row, and the panel's own
-                    // tall shape in a fifth of a phone left a strip too thin to judge it.
-                    super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(narrowCap, MeasureSpec.EXACTLY));
-                    return;
-                }
-                int height = Math.min(Math.round(width * shape), room);
-                int fitted = Math.min(width, Math.round(height / shape));
-                super.onMeasure(MeasureSpec.makeMeasureSpec(fitted, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
-            }
-        };
-        if (clockPreview != null) {
-            clockPreview.destroy();
-        }
-        clockPreview = clockView(instanceId, true);
-        clockPreview.setOnTouchListener((view, event) -> true);
-        box.addView(clockPreview, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        // The draft once the page is up, so unsaved changes survive a redraw.
-        clockPreview.postDelayed(changed, 600);
-        clockPreview.postDelayed(changed, 1500);
-        ImageButton back = iconButton(theme, R.drawable.ic_chevron_left, "Previous screen");
-        back.setOnClickListener(view -> clockPreview.evaluateJavascript(
-                "window.clockPreview({step:-1})", null));
-        ImageButton forward = iconButton(theme, R.drawable.ic_chevron_right, "Next screen");
-        forward.setOnClickListener(view -> clockPreview.evaluateJavascript(
-                "window.clockPreview({step:1})", null));
-        Button flash = secondaryButton(theme, "Show a new block");
-        flash.setOnClickListener(view -> clockPreview.evaluateJavascript(
-                "window.clockPreview({flash:true})", null));
-        LinearLayout steps = new LinearLayout(this);
-        steps.setGravity(Gravity.CENTER_VERTICAL);
-        steps.addView(back);
-        steps.addView(forward);
-        steps.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
-        steps.addView(flash);
-        LinearLayout previewPane = new LinearLayout(this);
-        previewPane.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, wide ? 1f : 0f);
-        if (!wide) {
-            boxParams.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-        }
-        previewPane.addView(box, boxParams);
-        previewPane.addView(steps, matchWrapClose());
-
-        // The groups, one open at a time.
-        LinearLayout groups = new LinearLayout(this);
-        groups.setOrientation(LinearLayout.VERTICAL);
-        java.util.Map<String, View> bodies = new java.util.LinkedHashMap<>();
-        java.util.Map<String, ImageView> chevrons = new java.util.HashMap<>();
-        java.util.function.BiConsumer<String[], LinearLayout> group = (names, body) -> {
-            String key = names[0];
-            LinearLayout head = new LinearLayout(this);
-            head.setGravity(Gravity.CENTER_VERTICAL);
-            head.setMinimumHeight(dp(64));
-            head.setPadding(dp(4), dp(8), dp(4), dp(8));
-            LinearLayout words = new LinearLayout(this);
-            words.setOrientation(LinearLayout.VERTICAL);
-            TextView title = new FlushText(this);
-            title.setText(names[1]);
-            title.setTextColor(theme.text);
-            title.setTextSize(16);
-            TextView value = new FlushText(this);
-            value.setTextColor(theme.subtext);
-            value.setTextSize(14);
-            values.put(key, value);
-            words.addView(title);
-            words.addView(value);
-            head.addView(words, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            ImageView chevron = new ImageView(this);
-            chevron.setImageResource(R.drawable.ic_expand_more);
-            chevron.setColorFilter(theme.subtext);
-            chevrons.put(key, chevron);
-            head.addView(chevron, new LinearLayout.LayoutParams(dp(24), dp(24)));
-            head.setContentDescription(names[1]);
-            head.setOnClickListener(view -> {
-                clockOpenGroup = key.equals(clockOpenGroup) ? "" : key;
-                for (java.util.Map.Entry<String, View> each : bodies.entrySet()) {
-                    boolean open = each.getKey().equals(clockOpenGroup);
-                    each.getValue().setVisibility(open ? View.VISIBLE : View.GONE);
-                    chevrons.get(each.getKey()).setRotation(open ? 180f : 0f);
-                }
-            });
-            body.setPadding(dp(4), 0, dp(4), dp(16));
-            boolean open = key.equals(clockOpenGroup);
-            body.setVisibility(open ? View.VISIBLE : View.GONE);
-            chevron.setRotation(open ? 180f : 0f);
-            bodies.put(key, body);
-            if (groups.getChildCount() > 0) {
-                View rule = new View(this);
-                rule.setBackgroundColor(theme.border);
-                groups.addView(rule, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-            }
-            groups.addView(head, matchWrapClose());
-            groups.addView(body, matchWrapClose());
-        };
-
-        // Style: the kind of clock, which starts from its own colours, then those four colours
-        // under the names that style gives them.
-        String[][] swatches = BitcoinClock.SWATCHES;
-        LinearLayout style = new LinearLayout(this);
-        style.setOrientation(LinearLayout.VERTICAL);
-        style.addView(clockSegments(theme, BitcoinClock.STYLE_WORDS, draft.style, key -> {
-            BitcoinClock.Options next = BitcoinClock.withStyle(draft, key);
-            redrawInPlace(() -> showClockOptionsPage(instanceId, next, baseline));
-        }), matchWrapClose());
-        String[] colourWords = BitcoinClock.colourWords(draft.style);
-        addClockColour(style, theme, colourWords[0], swatches[0], draft.background, rgb -> {
-            draft.background = rgb;
-            changed.run();
-        });
-        addClockColour(style, theme, colourWords[1], swatches[1], draft.cells, rgb -> {
-            draft.cells = rgb;
-            changed.run();
-        });
-        addClockColour(style, theme, colourWords[2], swatches[2], draft.text, rgb -> {
-            draft.text = rgb;
-            changed.run();
-        });
-        if (BitcoinClock.usesAccent(draft.style, draft.label)) {
-            addClockColour(style, theme, colourWords[3], swatches[3], draft.accent, rgb -> {
-                draft.accent = rgb;
-                changed.run();
-            });
-        }
-        group.accept(new String[] {"style", "Style"}, style);
-
-        // The digits' font, for the styles that draw them in it.
-        if (BitcoinClock.usesFont(draft.style)) {
-            LinearLayout digits = new LinearLayout(this);
-            digits.setOrientation(LinearLayout.VERTICAL);
-            digits.addView(clockSegments(theme, BitcoinClock.FONT_WORDS, draft.font, key -> {
-                draft.font = key;
-                changed.run();
-            }), matchWrapClose());
-            group.accept(new String[] {"digits", "Font"}, digits);
-        }
-
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.addView(fieldCaption(theme, "Size"), matchWrapClose());
-        layout.addView(clockSegments(theme, BitcoinClock.SIZE_WORDS, draft.size, key -> {
-            draft.size = key;
-            changed.run();
-        }), matchWrapClose());
-        layout.addView(fieldCaption(theme, "Position"), matchWrapClose());
-        layout.addView(clockSegments(theme, BitcoinClock.POSITION_WORDS, draft.position, key -> {
-            draft.position = key;
-            changed.run();
-        }), matchWrapClose());
-        layout.addView(fieldCaption(theme, "Label"), matchWrapClose());
-        layout.addView(clockSegments(theme, BitcoinClock.LABEL_WORDS, draft.label, key -> {
-            boolean lamp = BitcoinClock.usesAccent(draft.style, draft.label);
-            draft.label = key;
-            if (lamp != BitcoinClock.usesAccent(draft.style, key)) {
-                // Nixie's Lamp colour comes or goes with its label.
-                redraw.run();
-            } else {
-                changed.run();
-            }
-        }), matchWrapClose());
-        layout.addView(fieldCaption(theme, "Date and time"), matchWrapClose());
-        layout.addView(clockSegments(theme, BitcoinClock.STRIP_WORDS, draft.strip, key -> {
-            draft.strip = key;
-            changed.run();
-        }), matchWrapClose());
-        group.accept(new String[] {"layout", "Layout"}, layout);
-
-        // An album behind the clock, one picture a screen, darkened (2026-10-29).
-        LinearLayout picture = new LinearLayout(this);
-        picture.setOrientation(LinearLayout.VERTICAL);
-        RadioGroup pictures = new RadioGroup(this);
-        radioChoice(theme, pictures, "None", "");
-        java.util.List<PlaylistDocument.Playlist> albums =
-                PictureLibrary.get(this).playlists().load().all();
-        for (PlaylistDocument.Playlist album : albums) {
-            radioChoice(theme, pictures, album.name, album.id);
-        }
-        checkRadioIfChanged(pictures, draft.album);
-        picture.addView(pictures, matchWrapClose());
-        if (albums.isEmpty()) {
-            TextView none = new FlushText(this);
-            none.setTextColor(theme.subtext);
-            none.setTextSize(13);
-            none.setText("No albums yet: make one in the Gallery.");
-            picture.addView(none, matchWrapClose());
-        }
-        pictures.setOnCheckedChangeListener((radios, checkedId) -> {
-            View checked = radios.findViewById(checkedId);
-            if (checked != null) {
-                draft.album = (String) checked.getTag();
-                changed.run();
-            }
-        });
-        picture.addView(fieldCaption(theme, "Dimming"), matchWrapClose());
-        SeekBar dim = new SeekBar(this);
-        dim.setMax(BitcoinClock.MAX_DIM);
-        dim.setProgress(draft.dim);
-        dim.getProgressDrawable().setColorFilter(theme.accent,
-                android.graphics.PorterDuff.Mode.SRC_IN);
-        dim.getThumb().setColorFilter(theme.accent, android.graphics.PorterDuff.Mode.SRC_IN);
-        dim.setMinimumHeight(dp(48));
-        dim.setContentDescription("Dimming");
-        dim.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                draft.dim = progress;
-                changed.run();
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar bar) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar bar) {
-            }
-        });
-        picture.addView(dim, matchWrapClose());
-        group.accept(new String[] {"picture", "Background pictures"}, picture);
-
-        // The screens in their order, each on or off, moved with the arrows; a tap on a name
-        // shows that screen in the preview.
-        LinearLayout screensBody = new LinearLayout(this);
-        screensBody.setOrientation(LinearLayout.VERTICAL);
-        for (int index = 0; index < draft.screens.size(); index++) {
-            BitcoinClock.Screen one = draft.screens.get(index);
-            int at = index;
-            CompoundButton on = themedSwitch(theme, "", one.on);
-            on.setContentDescription(BitcoinClock.screenName(one.key));
-            on.setOnCheckedChangeListener((button, checked) -> {
-                draft.screens.set(at, new BitcoinClock.Screen(one.key, checked));
-                changed.run();
-            });
-            ImageButton up = iconButton(theme, R.drawable.ic_arrow_up,
-                    "Move " + BitcoinClock.screenName(one.key) + " up");
-            up.setEnabled(index > 0);
-            up.setAlpha(index > 0 ? 1f : 0.38f);
-            up.setOnClickListener(view -> {
-                java.util.Collections.swap(draft.screens, at, at - 1);
-                redraw.run();
-            });
-            ImageButton down = iconButton(theme, R.drawable.ic_arrow_down,
-                    "Move " + BitcoinClock.screenName(one.key) + " down");
-            down.setEnabled(index < draft.screens.size() - 1);
-            down.setAlpha(index < draft.screens.size() - 1 ? 1f : 0.38f);
-            down.setOnClickListener(view -> {
-                java.util.Collections.swap(draft.screens, at, at + 1);
-                redraw.run();
-            });
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(56));
-            TextView name = new FlushText(this);
-            name.setText(BitcoinClock.screenName(one.key));
-            name.setTextColor(theme.text);
-            name.setTextSize(16);
-            name.setMinHeight(dp(48));
-            name.setGravity(Gravity.CENTER_VERTICAL);
-            name.setOnClickListener(view -> clockPreview.evaluateJavascript(
-                    "window.clockPreview({show:'" + one.key + "'})", null));
-            row.addView(up);
-            row.addView(down);
-            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            nameParams.leftMargin = dp(8);
-            row.addView(name, nameParams);
-            row.addView(on);
-            screensBody.addView(row, matchWrapClose());
-        }
-        group.accept(new String[] {"screens", "Screens"}, screensBody);
-
-        LinearLayout timing = new LinearLayout(this);
-        timing.setOrientation(LinearLayout.VERTICAL);
-        EditText seconds = themedInput(theme, String.valueOf(draft.seconds), false);
-        seconds.setInputType(InputType.TYPE_CLASS_NUMBER);
-        secondsBox[0] = seconds;
-        seconds.addTextChangedListener(new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(android.text.Editable text) {
-                String typed = text.toString().trim();
-                if (typed.matches("\\d{1,4}")) {
-                    int value = Integer.parseInt(typed);
-                    if (value >= BitcoinClock.MIN_SECONDS && value <= BitcoinClock.MAX_SECONDS) {
-                        draft.seconds = value;
-                        changed.run();
-                    }
-                }
-            }
-        });
-        addField(timing, theme, "Time per screen (seconds)", seconds);
-        CompoundButton flashOn = themedSwitch(theme, "Flash on a new block", draft.flash);
-        flashOn.setOnCheckedChangeListener((button, checked) -> {
-            draft.flash = checked;
-            changed.run();
-        });
-        timing.addView(flashOn, matchWrapClose());
-        group.accept(new String[] {"time", "Time and flash"}, timing);
-
-        Button save = primaryButton(theme, "Save");
-        save.setOnClickListener(view -> {
-            if (!KioskConfig.clockOptionsOf(this, instanceId).toJson().equals(baseline)) {
-                Toast.makeText(this, "Not saved: these options were changed from another surface"
-                        + " while this page was open. Showing the current ones.",
-                        Toast.LENGTH_LONG).show();
-                redrawInPlace(() -> showClockOptionsPage(instanceId));
-                return;
-            }
-            java.util.Map<String, String> form = new java.util.HashMap<>();
-            form.put("seconds", seconds.getText().toString());
-            form.put("screens", BitcoinClock.orderOf(draft.screens));
-            String problem = BitcoinClock.problem(form);
-            if (problem != null) {
-                Toast.makeText(this, "Not saved: " + problem + ".", Toast.LENGTH_LONG).show();
-                return;
-            }
-            hideKeyboard(seconds);
-            BitcoinClock.Options next = BitcoinClock.apply(draft, form);
-            KioskConfig.storeClockOptions(this, instanceId, next);
-            // A clock its group shares goes to the other panels with the new look.
-            KioskService.publishTelemetrySoon(this);
-            redrawInPlace(() -> showClockOptionsPage(instanceId, next, next.toJson()));
-        });
-        LinearLayout saveRow = new LinearLayout(this);
-        saveRow.setGravity(Gravity.CENTER_VERTICAL);
-        saveRow.setPadding(0, dp(8), 0, 0);
-        saveRow.addView(save);
-        LinearLayout.LayoutParams notSavedParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        notSavedParams.leftMargin = dp(16);
-        saveRow.addView(notSaved, notSavedParams);
-
-        // The options column: the groups scroll on their own, Save stays under them.
-        PageScroll groupsScroll = new PageScroll(this);
-        groupsScroll.nested = true;
-        groupsScroll.addView(groups, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        keepFocusedFieldAboveKeyboard(groupsScroll);
-        LinearLayout options = new LinearLayout(this);
-        options.setOrientation(LinearLayout.VERTICAL);
-        options.addView(groupsScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        options.addView(saveRow, matchWrap());
-
-        LinearLayout body = new LinearLayout(this);
-        if (wide) {
-            // Options at the left, the preview at the right, as the WordPress Customizer.
-            body.setOrientation(LinearLayout.HORIZONTAL);
-            body.addView(options, new LinearLayout.LayoutParams(dp(380),
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            previewParams.leftMargin = dp(24);
-            body.addView(previewPane, previewParams);
-        } else {
-            body.setOrientation(LinearLayout.VERTICAL);
-            body.addView(previewPane, matchWrap());
-            LinearLayout.LayoutParams optionsParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-            optionsParams.topMargin = dp(8);
-            body.addView(options, optionsParams);
-        }
-        page.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0,
-                1f));
-        page.setPadding(page.getPaddingLeft(), page.getPaddingTop(), page.getPaddingRight(),
-                dp(16));
-        setContentView(screenPage(theme, page));
-        changed.run();
-    }
-
-    /** What a closed group of Clock options says on its line. */
-    private String clockGroupValue(String key, BitcoinClock.Options options) {
-        switch (key) {
-            case "style": {
-                BitcoinClock.Options style = BitcoinClock.withStyle(options, options.style);
-                boolean own = style == null || !style.background.equals(options.background)
-                        || !style.cells.equals(options.cells) || !style.text.equals(options.text)
-                        || !style.accent.equals(options.accent);
-                return wordOf(BitcoinClock.STYLE_WORDS, options.style)
-                        + (own ? " · own colours" : "");
-            }
-            case "digits":
-                return wordOf(BitcoinClock.FONT_WORDS, options.font);
-            case "layout":
-                return wordOf(BitcoinClock.SIZE_WORDS, options.size) + " · "
-                        + wordOf(BitcoinClock.POSITION_WORDS, options.position).toLowerCase()
-                        + " · " + labelLine(options.label)
-                        + " · " + ("off".equals(options.strip) ? "no date" : "date at the "
-                        + wordOf(BitcoinClock.STRIP_WORDS, options.strip).toLowerCase());
-            case "picture":
-                PlaylistDocument.Playlist album =
-                        PictureLibrary.get(this).playlists().load().byId(options.album);
-                return album == null ? "None" : album.name + ", " + options.dim + "% dimmed";
-            case "screens": {
-                int on = 0;
-                for (BitcoinClock.Screen screen : options.screens) {
-                    on += screen.on ? 1 : 0;
-                }
-                return on + " of " + options.screens.size() + " on";
-            }
-            default:
-                return options.seconds + " s · flash " + (options.flash ? "on" : "off");
-        }
-    }
-
-    /** Where the clock's label goes, in the words of a closed Layout group. */
-    private static String labelLine(String label) {
-        switch (label) {
-            case "off": return "no label";
-            case "top": return "label at the top";
-            case "bottom": return "label at the bottom";
-            default: return "label first";
-        }
-    }
-
-    private static String wordOf(String[][] table, String key) {
-        for (String[] row : table) {
-            if (row[0].equals(key)) {
-                return row[1];
-            }
-        }
-        return key;
-    }
-
-    /** One of the clock's colours: its swatches, then a box for any r,g,b. */
-    private void addClockColour(LinearLayout card, KioskTheme theme, String label,
-            String[] swatches, String value, java.util.function.Consumer<String> onPick) {
-        card.addView(fieldCaption(theme, label), matchWrapClose());
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        EditText box = themedInput(theme, value, false);
-        box.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        box.setContentDescription(label + " colour, r,g,b");
-        box.setHint("r,g,b");
-        for (String swatch : swatches) {
-            View dot = new View(this);
-            android.graphics.drawable.GradientDrawable fill =
-                    new android.graphics.drawable.GradientDrawable();
-            fill.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            Integer rgb = StatusLight.parseColor(swatch);
-            fill.setColor(0xFF000000 | (rgb == null ? 0 : rgb));
-            fill.setStroke(dp(swatch.equals(value) ? 3 : 1),
-                    swatch.equals(value) ? theme.accent : theme.border);
-            dot.setBackground(fill);
-            dot.setContentDescription(label + " " + swatch);
-            dot.setOnClickListener(view -> box.setText(swatch));
-            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(36), dp(36));
-            dotParams.rightMargin = dp(12);
-            row.addView(dot, dotParams);
-        }
-        box.addTextChangedListener(new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence text, int start, int count, int after) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence text, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(android.text.Editable text) {
-                Integer rgb = StatusLight.parseColor(text.toString());
-                box.setError(rgb == null ? "Three numbers from 0 to 255, like 255,0,0" : null);
-                if (rgb != null) {
-                    onPick.accept(StatusLight.formatColor(rgb));
-                }
-            }
-        });
-        // The box under the swatches, as on the web: beside five of them it was too narrow
-        // for 255,255,255 on a phone.
-        card.addView(row, matchWrapClose());
-        card.addView(box, matchWrapClose());
-    }
-
-    /**
-     * A segmented choice over one of BitcoinClock's tables, telling the key picked; it draws its
-     * own new choice at once, so a pick shows without the page being drawn again.
-     */
-    private View clockSegments(KioskTheme theme, String[][] table, String chosen,
-            java.util.function.Consumer<String> onPick) {
-        FrameLayout holder = new FrameLayout(this);
-        paintClockSegments(holder, theme, table, chosen, onPick);
-        return holder;
-    }
-
-    private void paintClockSegments(FrameLayout holder, KioskTheme theme, String[][] table,
-            String chosen, java.util.function.Consumer<String> onPick) {
-        String[] words = new String[table.length];
-        int at = 0;
-        for (int index = 0; index < table.length; index++) {
-            words[index] = table[index][1];
-            if (table[index][0].equals(chosen)) {
-                at = index;
-            }
-        }
-        holder.removeAllViews();
-        holder.addView(segmentedChoice(theme, words, at, index -> {
-            paintClockSegments(holder, theme, table, table[index][0], onPick);
-            onPick.accept(table[index][0]);
-        }), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     /** The sensor the wide Sensors page shows at the right; see showSensorsPage. */
@@ -16826,10 +16137,9 @@ public final class KioskActivity extends Activity {
     }
 
     /**
-     * A page exactly as high as the screen whose parts scroll by themselves (Clock options, a
-     * panel managed in its web admin), kept clear of the bars as scrollPage keeps the others: set
-     * directly, they started under the status bar where Android draws edge to edge (Pixel,
-     * 2026-10-30).
+     * A page exactly as high as the screen whose parts scroll by themselves (a panel managed in
+     * its web admin), kept clear of the bars as scrollPage keeps the others: set directly, they
+     * started under the status bar where Android draws edge to edge (Pixel, 2026-10-30).
      */
     private ScrollView screenPage(KioskTheme theme, LinearLayout content) {
         PageScroll scroll = (PageScroll) scrollPage(theme, content);
@@ -17774,9 +17084,7 @@ public final class KioskActivity extends Activity {
                         {"Eclipse Paho", "MQTT client (EPL/EDL)"},
                         {"ZXing", "QR codes (Apache 2.0)"},
                         {"Android robot", context.getString(R.string.android_robot_attribution)},
-                        {"Icons", "After Material Symbols by Google (Apache 2.0)"},
-                        {"Bitcoin clock fonts", "Antonio, Oswald, Azeret Mono, Roboto Condensed"
-                                + " and DSEG (SIL Open Font License 1.1)"}},
+                        {"Icons", "After Material Symbols by Google (Apache 2.0)"}},
         };
     }
 
@@ -19314,19 +18622,7 @@ public final class KioskActivity extends Activity {
             return;
         }
         boolean cameraPlate = cameraTiles != null;
-        // An integration's own page as the main view, the Bitcoin clock: as the cameras, the
-        // stored dashboard only.
-        String clock = appLockPlate || cameraPlate ? "" : KioskConfig.shownIntegrationOf(this);
-        boolean clockPlate = !clock.isEmpty() && (url == null || url.trim().isEmpty()
-                || url.equals(KioskConfig.load(this).dashboardUrl));
-        if (clockPlate && Integrations.pageInstance(KioskConfig.integrationsOf(this), clock)
-                == null) {
-            showParkingPage("No integration to show",
-                    "The integration chosen in Dashboard is gone. Choose another in the Muralis"
-                            + " settings.");
-            return;
-        }
-        if (!appLockPlate && !cameraPlate && !clockPlate
+        if (!appLockPlate && !cameraPlate
                 && (url == null || url.trim().isEmpty())) {
             showParkingPage();
             return;
@@ -19399,11 +18695,6 @@ public final class KioskActivity extends Activity {
             dashboard.addView(cameraDashboard, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        if (clockPlate) {
-            clockDashboard = clockView(clock, false);
-            dashboard.addView(clockDashboard, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
         // Give the keyboard its space back by shrinking the WebView, not by scrolling anything here.
         // Padding the FrameLayout reduces the WebView's measured height, which reduces the page's
         // viewport height, and Chromium then reflows and scrolls the focused input into view by itself.
@@ -19463,16 +18754,12 @@ public final class KioskActivity extends Activity {
         mainHandler.removeCallbacks(frozenPageCheckTask);
         mainHandler.removeCallbacks(serverProbeTask);
         cancelDashboardGate();
-        if (appLockPlate || cameraPlate || clockPlate) {
+        if (appLockPlate || cameraPlate) {
             // No page, so nothing to watch over, and no page for the status to name.
             KioskRuntimeState.clearPage();
             KioskService.publishTelemetrySoon(this);
             if (cameraPlate) {
                 mainHandler.postDelayed(cameraDashboardWatch, CAMERA_WATCH_MS);
-            }
-            if (clockPlate) {
-                clockDashboardPaused = false;
-                mainHandler.postDelayed(clockDashboardWatch, CAMERA_WATCH_MS);
             }
             return;
         }
@@ -19887,25 +19174,6 @@ public final class KioskActivity extends Activity {
         statsOverlay = null;
         networkWaitLabel = null;
         mainHandler.removeCallbacks(cameraDashboardWatch);
-        mainHandler.removeCallbacks(clockDashboardWatch);
-        if (clockPreview != null) {
-            ViewGroup holder = clockPreview.getParent() instanceof ViewGroup
-                    ? (ViewGroup) clockPreview.getParent() : null;
-            if (holder != null) {
-                holder.removeView(clockPreview);
-            }
-            clockPreview.destroy();
-            clockPreview = null;
-        }
-        if (clockDashboard != null) {
-            ViewGroup holder = clockDashboard.getParent() instanceof ViewGroup
-                    ? (ViewGroup) clockDashboard.getParent() : null;
-            if (holder != null) {
-                holder.removeView(clockDashboard);
-            }
-            clockDashboard.destroy();
-            clockDashboard = null;
-        }
         if (cameraDashboard != null) {
             ViewGroup holder = cameraDashboard.getParent() instanceof ViewGroup
                     ? (ViewGroup) cameraDashboard.getParent() : null;
@@ -20574,138 +19842,11 @@ public final class KioskActivity extends Activity {
 
     /** The cameras as the main view, over the empty page; null when the panel shows a page. */
     private WebView cameraDashboard;
-    /** An integration's page as the main view, the Bitcoin clock; null otherwise. */
-    private WebView clockDashboard;
-
-    private boolean clockDashboardPaused;
-
-    /**
-     * The clock asks and draws only while it is seen, as the cameras stream only then: paused
-     * while the display is off, Ambient is up, the settings or another app are in front.
-     */
-    private final Runnable clockDashboardWatch = new Runnable() {
-        @Override
-        public void run() {
-            WebView web = clockDashboard;
-            if (web == null) {
-                return;
-            }
-            android.os.PowerManager power = getSystemService(android.os.PowerManager.class);
-            boolean hidden = (power != null && !power.isInteractive())
-                    || (blackout != null && blackout.getVisibility() == View.VISIBLE)
-                    || screensaverStage != ScreensaverPolicy.Stage.DASHBOARD
-                    || !inFront || configurationVisible;
-            if (hidden != clockDashboardPaused) {
-                clockDashboardPaused = hidden;
-                web.evaluateJavascript("window.clockPreview&&window.clockPreview({paused:"
-                        + hidden + "})", null);
-            }
-            mainHandler.postDelayed(this, CAMERA_WATCH_MS);
-        }
-    };
-
-    /** Whether the main view is the cameras or an integration's page, not the web page. */
+    /** Whether the main view is the cameras, not the web page. */
     private boolean plateShown() {
-        return cameraDashboard != null || clockDashboard != null;
+        return cameraDashboard != null;
     }
 
-    /**
-     * The Bitcoin clock's page of one integration in a WebView of its own, which reaches nothing
-     * but its own state and background picture, answered in place: no network, no files, and no
-     * bridge into the app. {@code preview} for the Clock options page.
-     */
-    private WebView clockView(String instanceId, boolean preview) {
-        WebView web = new WebView(this);
-        web.setBackgroundColor(Color.BLACK);
-        WebSettings settings = web.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
-        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        Context app = getApplicationContext();
-        web.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view,
-                    WebResourceRequest request) {
-                String asked = request.getUrl().toString();
-                // The page itself arrives as data, which the engine asks for too.
-                if (asked.startsWith("data:")) {
-                    return null;
-                }
-                if (asked.startsWith(BitcoinClockPage.BASE + "state.json")) {
-                    return clockResponse("application/json", BitcoinClockPage.state(app,
-                            instanceId).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                }
-                if (asked.startsWith(BitcoinClockPage.BASE + "picture")) {
-                    byte[] jpeg = BitcoinClockPage.picture(app,
-                            request.getUrl().getQueryParameter("a"),
-                            request.getUrl().getQueryParameter("i"));
-                    return jpeg == null ? clockResponse("text/plain", new byte[0])
-                            : clockResponse("image/jpeg", jpeg);
-                }
-                // Nothing else: the page ships whole, so any other ask is refused.
-                return clockResponse("text/plain", new byte[0]);
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                // The page itself loads; it never leaves for anywhere else.
-                return !request.getUrl().toString().startsWith(BitcoinClockPage.BASE);
-            }
-
-            @Override
-            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
-                // The page's engine died: built again with the dashboard, as the cameras are.
-                if (view == clockDashboard) {
-                    // The clock is the dashboard: its engine's death is the overlay's "WEB
-                    // deaths" as a page's is (it read 0 after one, QA 2026-10-29).
-                    KioskRuntimeState.recordRendererDeath();
-                    KioskService.publishTelemetrySoon(KioskActivity.this);
-                    Log.w(TAG, "Clock renderer gone, crashed=" + detail.didCrash()
-                            + " deaths=" + KioskRuntimeState.rendererDeaths());
-                    clockDashboard = null;
-                    if (!configurationVisible) {
-                        mainHandler.post(() -> showDashboard(KioskConfig.load(
-                                KioskActivity.this).dashboardUrl));
-                    }
-                }
-                ViewGroup holder = view.getParent() instanceof ViewGroup
-                        ? (ViewGroup) view.getParent() : null;
-                if (holder != null) {
-                    holder.removeView(view);
-                }
-                view.destroy();
-                return true;
-            }
-        });
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public boolean onConsoleMessage(ConsoleMessage message) {
-                // The page's own errors, for a clock that stays blank.
-                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    Log.w(TAG, "Bitcoin clock page: " + message.message() + " (line "
-                            + message.lineNumber() + ")");
-                }
-                return true;
-            }
-        });
-        web.loadDataWithBaseURL(BitcoinClockPage.BASE, BitcoinClockPage.html(this,
-                BitcoinClockPage.BASE + "state.json", BitcoinClockPage.BASE + "picture", preview),
-                "text/html", "utf-8", null);
-        return web;
-    }
-
-    private static WebResourceResponse clockResponse(String type, byte[] body) {
-        WebResourceResponse response = new WebResourceResponse(type, "utf-8",
-                new java.io.ByteArrayInputStream(body));
-        java.util.Map<String, String> headers = new java.util.HashMap<>();
-        headers.put("Cache-Control", "no-store");
-        response.setResponseHeaders(headers);
-        if (body.length == 0) {
-            response.setStatusCodeAndReasonPhrase(404, "Not Found");
-        }
-        return response;
-    }
     private boolean cameraDashboardPaused;
 
     /**
@@ -20939,9 +20080,7 @@ public final class KioskActivity extends Activity {
                     applyKioskPolicy();
                     // The view is drawn again when it changed: the app, the cameras or the page.
                     if (appLockPlate != appLockOn() || (cameraDashboard != null)
-                            == KioskConfig.shownCamerasOf(this).isEmpty()
-                            || (clockDashboard != null)
-                            == KioskConfig.shownIntegrationOf(this).isEmpty()) {
+                            == KioskConfig.shownCamerasOf(this).isEmpty()) {
                         showDashboard(KioskConfig.load(this).dashboardUrl);
                     }
                     scheduleLockedApp();
@@ -21031,10 +20170,8 @@ public final class KioskActivity extends Activity {
                     blackout.setVisibility(View.GONE);
                 }
                 if (webView == null || plateShown()
-                        || !KioskConfig.shownCamerasOf(this).isEmpty()
-                        || !KioskConfig.shownIntegrationOf(this).isEmpty()) {
-                    // Built again: from the cameras or an integration a page shown once, or back
-                    // to them.
+                        || !KioskConfig.shownCamerasOf(this).isEmpty()) {
+                    // Built again: from the cameras a page shown once, or back to them.
                     showDashboard(target);
                 } else {
                     beginLoad();

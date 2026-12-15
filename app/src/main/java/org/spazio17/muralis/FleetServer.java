@@ -3211,13 +3211,6 @@ final class FleetServer {
         }, "MuralisFleetProfile").start();
     }
 
-    /**
-     * FleetDocument.SECTIONS in the order they are applied: an integration before the dashboard
-     * that shows it.
-     */
-    private static final String[] PROFILE_ORDER = {"integrations", "dashboard", "mqtt",
-            "web_admin", "display", "ambient", "speaker", "alerts"};
-
     private static void syncProfile(Context context, String why) {
         FleetIdentity identity = FleetIdentity.load(context);
         java.util.Map<String, Object> held = KioskConfig.fleetDocumentOf(context);
@@ -3227,7 +3220,7 @@ final class FleetServer {
         String self = KioskConfig.deviceIdOf(context);
         java.util.Map<String, Object> me = FleetDocument.memberByKey(held, identity.spki);
         boolean appliedAny = false;
-        for (String section : PROFILE_ORDER) {
+        for (String section : FleetDocument.SECTIONS) {
             String group = FleetDocument.sourceGroup(held, me, section);
             long at = group == null ? 0 : FleetDocument.sharedBy(held, section).get(group);
             profileSource.put(section, group == null ? "" : group);

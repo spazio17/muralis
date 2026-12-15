@@ -251,7 +251,7 @@ var add=event.target.closest?event.target.closest('#gallery-add'):null;
 if(add){act('/api/gallery/add',{album:document.getElementById('gallery-album').value});return;}
 var del=event.target.closest?event.target.closest('#gallery-delete'):null;
 if(del){var count=selected().length;
-if(window.confirm('Delete '+count+(count===1?' picture':' pictures')+'?\n\nUploads are deleted and leave every album; one in use leaves Ambient\'s album or stops being the clock\'s background. This panel\'s own pictures are kept.')){
+if(window.confirm('Delete '+count+(count===1?' picture':' pictures')+'?\n\nUploads are deleted and leave every album; one in use leaves Ambient\'s album. This panel\'s own pictures are kept.')){
 act('/api/gallery/delete');}}});
 paintBar();
 

@@ -54,9 +54,8 @@ final class IntegrationRunner {
     /** The longest one ask may take, redirects and a slow answer included. */
     private static final long TOTAL_DEADLINE_MS = 30_000;
     /**
-     * The longest a Try may take: three asks, the most any integration here makes at once
-     * (Bitcoin reads the height, the fees and the prices). The web admin keeps a Try's connection
-     * open this long.
+     * The longest a Try may take: three asks, more than any integration here makes at once
+     * (Weather and Uptime Kuma make two). The web admin keeps a Try's connection open this long.
      */
     static final long TRY_DEADLINE_MS = 3 * TOTAL_DEADLINE_MS;
     private static final int ASKING_THREADS = 3;

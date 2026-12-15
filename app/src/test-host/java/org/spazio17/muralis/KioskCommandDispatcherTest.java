@@ -1155,33 +1155,24 @@ public final class KioskCommandDispatcherTest {
                     && executor.dashboardShows == null,
                     "dashboard.show refuses " + value + " with a reason, as a key and not a word");
         }
-        require(KioskCommandDispatcher.dashboardShowProblem("page", "", false, false, false,
-                false) == null,
+        require(KioskCommandDispatcher.dashboardShowProblem("page", "", false, false) == null,
                 "the page always can");
         require(KioskCommandDispatcher.NO_APP_CHOSEN.equals(
-                KioskCommandDispatcher.dashboardShowProblem("app", "", true, true, false, false)),
+                KioskCommandDispatcher.dashboardShowProblem("app", "", true, true)),
                 "the app needs one chosen");
-        require(KioskCommandDispatcher.dashboardShowProblem("app", "com.example", false, false,
-                false, false)
+        require(KioskCommandDispatcher.dashboardShowProblem("app", "com.example", false, false)
                 == null, "an app chosen can be shown");
         require(KioskCommandDispatcher.NO_CAMERA.equals(
-                KioskCommandDispatcher.dashboardShowProblem("cameras", "x", false, false, false,
-                        false)),
+                KioskCommandDispatcher.dashboardShowProblem("cameras", "x", false, false)),
                 "the cameras need a camera first");
         require(KioskCommandDispatcher.NO_CAMERA_CHOSEN.equals(
-                KioskCommandDispatcher.dashboardShowProblem("cameras", "", true, false, false,
-                        false)),
+                KioskCommandDispatcher.dashboardShowProblem("cameras", "", true, false)),
                 "the cameras need one chosen that still exists");
-        require(KioskCommandDispatcher.dashboardShowProblem("cameras", "", true, true, false,
-                false) == null, "a chosen camera can be shown, with no app chosen");
-        require(KioskCommandDispatcher.NO_PAGE_INTEGRATION.equals(
-                KioskCommandDispatcher.dashboardShowProblem("integration", "", false, false,
-                        false, false)), "an integration page needs the Bitcoin clock added");
-        require(KioskCommandDispatcher.NO_INTEGRATION_CHOSEN.equals(
-                KioskCommandDispatcher.dashboardShowProblem("integration", "", false, false,
-                        true, false)), "an integration page needs one chosen");
-        require(KioskCommandDispatcher.dashboardShowProblem("integration", "", false, false,
-                true, true) == null, "a chosen integration can be shown");
+        require(KioskCommandDispatcher.dashboardShowProblem("cameras", "", true, true) == null,
+                "a chosen camera can be shown, with no app chosen");
+        require(KioskCommandDispatcher.dispatch("dashboard.show",
+                new KioskCommandDispatcher.CommandArgs(-1, null, null, "integration"), executor)
+                .status.equals("rejected"), "an integration page is no longer a dashboard choice");
         for (String gone : new String[] {"kiosk.home", "kiosk.set_url", "kiosk.open_url",
                 "kiosk.reload", "kiosk.restart", "kiosk.identify", "kiosk.screenshot",
                 "ambient.idle_seconds", "ambient.one_per_cycle"}) {
@@ -1419,11 +1410,6 @@ public final class KioskCommandDispatcherTest {
             cameraName = name;
             cameraTrigger = false;
             cameraAs = show;
-            return null;
-        }
-
-        @Override
-        public String setDashboardIntegration(String nameOrId) {
             return null;
         }
 

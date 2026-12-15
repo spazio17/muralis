@@ -46,7 +46,6 @@ final class FleetProfile {
                 values.put("dashboard_url", config.dashboardUrl);
                 values.put("dashboard_app", KioskConfig.appLockOf(context));
                 values.put("dashboard_cameras", KioskConfig.shownCamerasOf(context));
-                values.put("dashboard_integration", KioskConfig.shownIntegrationOf(context));
                 break;
             case "mqtt":
                 values.put("mqtt_host", config.mqttHost);
@@ -95,16 +94,6 @@ final class FleetProfile {
                 values.put("instances", Integrations.storeInstances(
                         IntegrationSettings.sharedPart(instances)));
                 values.put("integration_secrets", IntegrationSettings.sharedSecrets(context));
-                // A page's look (the Bitcoin clock's options) by instance id, so a clock looks
-                // the same on every panel that shares it.
-                Map<String, Object> looks = new LinkedHashMap<>();
-                for (Integrations.Instance instance : instances) {
-                    if (Integrations.hasPage(instance.definition)) {
-                        looks.put(instance.id,
-                                KioskConfig.clockOptionsOf(context, instance.id).toJson());
-                    }
-                }
-                values.put("page_options", TinyJson.write(looks));
                 break;
             }
             case "alerts":
@@ -252,16 +241,6 @@ final class FleetProfile {
             case "integrations": {
                 refused.addAll(IntegrationSettings.applyShared(context,
                         text(values, "instances"), text(values, "integration_secrets")));
-                // Each shared page's look; the page reads its options every few seconds.
-                Map<String, Object> looks = text(values, "page_options").isEmpty() ? null
-                        : TinyJson.object(TinyJson.parse(text(values, "page_options")));
-                for (Integrations.Instance instance : KioskConfig.integrationsOf(context)) {
-                    Object look = looks == null ? null : looks.get(instance.id);
-                    if (look instanceof String && Integrations.hasPage(instance.definition)) {
-                        KioskConfig.storeClockOptions(context, instance.id,
-                                BitcoinClock.parse((String) look));
-                    }
-                }
                 break;
             }
             case "alerts":
@@ -304,9 +283,8 @@ final class FleetProfile {
     }
 
     /**
-     * The page address, then the app, cameras or integration the group chose, then what the
-     * dashboard shows, so the switch never lands on a choice not made yet. The integration
-     * section is applied first (FleetServer.syncProfile), so a shared integration exists here.
+     * The page address, then the app or cameras the group chose, then what the dashboard shows,
+     * so the switch never lands on a choice not made yet.
      */
     private static void applyDashboard(Context context, KioskService service,
             Map<String, Object> now, Map<String, Object> values, List<String> refused) {
@@ -332,10 +310,6 @@ final class FleetProfile {
         } else if (KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(shows)) {
             command(service, "dashboard.cameras", null, text(values, "dashboard_cameras"), null,
                     "dashboard_cameras", now, values, refused);
-        } else if (KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(shows)) {
-            command(service, "dashboard.integration", null,
-                    text(values, "dashboard_integration"), null, "dashboard_integration", now,
-                    values, refused);
         }
         if (refused.size() == before) {
             command(service, "dashboard.show", null, shows, null, "dashboard_shows", now, values,
@@ -633,16 +607,6 @@ final class FleetProfile {
                 fields.add(new Field("dashboard_cameras", "Camera or group", "select",
                         cameras.toArray(new String[0]))
                         .when("dashboard_shows", KioskCommandDispatcher.DASHBOARD_CAMERAS));
-                List<String> pages = new ArrayList<>();
-                for (Integrations.Instance instance : KioskConfig.integrationsOf(context)) {
-                    if (Integrations.hasPage(instance.definition)) {
-                        pages.add(instance.id);
-                        pages.add(instance.name);
-                    }
-                }
-                fields.add(new Field("dashboard_integration", "Integration", "select",
-                        pages.toArray(new String[0]))
-                        .when("dashboard_shows", KioskCommandDispatcher.DASHBOARD_INTEGRATION));
                 break;
             case "mqtt":
                 fields.add(new Field("mqtt_host", "Broker host", "host"));
@@ -844,10 +808,6 @@ final class FleetProfile {
                 }
                 if (KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(shows)) {
                     return "Cameras: " + shown(values.get("dashboard_cameras"));
-                }
-                if (KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(shows)) {
-                    return BitcoinClockPage.nameOf(context,
-                            shown(values.get("dashboard_integration")));
                 }
                 String address = shown(values.get("dashboard_url"));
                 int query = address.indexOf('?');
