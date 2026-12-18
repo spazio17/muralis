@@ -989,6 +989,18 @@ final class KioskCommandDispatcher {
                 "network speaker port", "member port");
     }
 
+    /** The ESPHome API server's port: its own, never the web admin's, the member's or the speaker's. */
+    static String validateEspHomePort(int port, int currentPort, int adminPort, int memberPort,
+            int speakerPort) {
+        String name = "ESPHome port";
+        String problem = ownPortProblem(port, currentPort, adminPort, name, "web admin port");
+        if (problem == null) {
+            problem = ownPortProblem(port, currentPort, memberPort, name, "member port");
+        }
+        return problem != null ? problem
+                : ownPortProblem(port, currentPort, speakerPort, name, "network speaker port");
+    }
+
     private static String ownPortProblem(int port, int current, int other, String name,
             String otherName) {
         if (port < 1024 || port > 65535) {

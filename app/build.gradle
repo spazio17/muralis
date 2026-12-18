@@ -276,6 +276,12 @@ dependencies {
     // screen (Apache 2.0).
     implementation 'com.google.zxing:core:3.5.3'
 
+    // BouncyCastle's lightweight API, for X25519 and ChaCha20-Poly1305: the ESPHome API's Noise
+    // encryption needs both, and Android 8 has neither in its platform (ChaCha20-Poly1305 came in
+    // Android 9, X25519 in 13). Used directly, no provider registered; R8 keeps only those
+    // classes in the release build (MIT licence).
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+
     // Media3's player and its RTSP source, for the cameras that only speak RTSP (most cheap
     // ones, and the video of the others): decoded on the panel and handed to the camera view as
     // pictures (RtspFrames), nothing cached. No media3-ui: the view is the app's own (Apache 2.0).

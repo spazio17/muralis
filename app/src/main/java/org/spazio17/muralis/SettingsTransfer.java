@@ -50,7 +50,7 @@ final class SettingsTransfer {
             keys.put(key, 's');
         }
         for (String key : new String[] {"mqtt_port", "http_port", "fleet_port",
-                "network_speaker_port",
+                "network_speaker_port", "esphome_port",
                 "browser_text_size", "browser_page_zoom", "browser_back_after_seconds",
                 "status_light_color", "status_light_percent", "ambient_start_after_seconds",
                 "ambient_off_seconds", "ambient_dim_percent", "ambient_picture_seconds"}) {
@@ -66,7 +66,7 @@ final class SettingsTransfer {
                 "web_admin_enabled", "alert_page_error", "alert_combination_used",
                 "alert_pin_lockout", "alert_back_online", "alert_update_available",
                 "alert_shared_refused", "alert_quiet_display_off", "mqtt_tls",
-                "network_speaker"}) {
+                "network_speaker", "esphome"}) {
             keys.put(key, 'b');
         }
         return java.util.Collections.unmodifiableMap(keys);

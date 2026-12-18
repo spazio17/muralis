@@ -103,6 +103,15 @@ public class JSONObject {
         return array;
     }
 
+    /** The value as org.json hands it out: a nested object as a JSONObject, a list as an array. */
+    public Object opt(String key) {
+        Object value = map.get(key);
+        if (value instanceof Map) {
+            return optJSONObject(key);
+        }
+        return value instanceof List ? optJSONArray(key) : value;
+    }
+
     public JSONObject optJSONObject(String key) {
         Object value = map.get(key);
         return value instanceof Map ? new JSONObject(org.spazio17.muralis.HostJson.object(value)) : null;
