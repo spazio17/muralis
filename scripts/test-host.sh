@@ -126,7 +126,7 @@ for name in KioskCommandDispatcher SystemStats RecyclePolicy RecoveryPolicy \
             ScreensaverPolicy PictureSources TinyJson MultipartForm PlaylistDocument \
             SelfSignedCertificate CertificateUpload DiscoveryWithdrawals FleetTls FleetJoin FleetDocument \
             FleetAsker FleetHealth FleetAlerts StatusLight BrowserOptions CertificatePins Popup Cameras DigestAuth SettingsTransfer \
-            DlnaProtocol; do
+            DlnaProtocol EspHomeWire NoiseResponder EspHomeEntities EspHomeSession; do
     source_file=${pure_java_dir}/${name}.java
     [[ -f ${source_file} ]] || continue
     if grep -q '^import android\.' "${source_file}"; then
@@ -163,6 +163,22 @@ javac -d "${test_dir}/dlna" \
     "${pure_java_dir}/DlnaProtocol.java" \
     "${host_test_dir}/DlnaProtocolTest.java"
 java -cp "${test_dir}/dlna" org.spazio17.muralis.DlnaProtocolTest
+
+# The ESPHome API: the Noise handshake against an independent implementation's vector, the
+# entity keys, the key rules and a plaintext session's pairing rules.
+mkdir -p "${test_dir}/esphome"
+javac -d "${test_dir}/esphome" \
+    "${pure_java_dir}/EspHomeWire.java" \
+    "${pure_java_dir}/NoiseResponder.java" \
+    "${pure_java_dir}/EspHomeEntities.java" \
+    "${pure_java_dir}/EspHomeSession.java" \
+    "${pure_java_dir}/TinyJson.java" \
+    "${host_test_dir}/HostJson.java" \
+    "${host_test_dir}/../../json/JSONException.java" \
+    "${host_test_dir}/../../json/JSONObject.java" \
+    "${host_test_dir}/../../json/JSONArray.java" \
+    "${host_test_dir}/EspHomeTest.java"
+java -cp "${test_dir}/esphome" org.spazio17.muralis.EspHomeTest
 
 # The settings file: its keys, its form and its encrypted passwords.
 mkdir -p "${test_dir}/settings"

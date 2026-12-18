@@ -121,6 +121,10 @@ public final class KioskService extends Service implements KioskCommandDispatche
     private volatile FleetServer fleetServer;
     /** The DLNA speaker while it is switched on and its port could be had; null otherwise. */
     private volatile NetworkSpeaker networkSpeaker;
+    /** The ESPHome API server while switched on and its port could be had. */
+    private volatile EspHomeServer espHome;
+    /** What the ESPHome server was last started from; see {@link #restartEspHome}. */
+    private String espHomeInputs;
     /** What the speaker was last started from; see {@link #restartNetworkSpeaker}. */
     private String speakerInputs;
     /** The panel's announcement on the local network while it stands, and what it announced. */
@@ -130,6 +134,7 @@ public final class KioskService extends Service implements KioskCommandDispatche
     private android.net.ConnectivityManager.NetworkCallback networkWatch;
     private final Runnable networkBack = () -> {
         FleetServer.networkBack();
+        EspHomeServer.reannounce();
         stopAnnouncement();
         refreshAnnouncement();
         FleetServer.heartbeatSoon(this, "network back");
@@ -228,8 +233,13 @@ public final class KioskService extends Service implements KioskCommandDispatche
         @Override
         public void run() {
             MqttController mqtt = mqttController;
+            org.json.JSONObject state = mqtt != null || EspHomeServer.isRunning()
+                    ? telemetryJson() : null;
+            if (state != null) {
+                EspHomeServer.publishState(state);
+            }
             if (mqtt != null) {
-                mqtt.publishState(telemetryJson());
+                mqtt.publishState(state);
                 lastPublishedWatch = telemetryCollector == null
                         ? lastPublishedWatch : telemetryCollector.readWatch();
             }
@@ -244,8 +254,13 @@ public final class KioskService extends Service implements KioskCommandDispatche
             // network at all. So there may be nothing to publish to yet. Skipping a tick costs
             // nothing: the next tick carries a fresh snapshot anyway.
             MqttController mqtt = mqttController;
+            org.json.JSONObject state = mqtt != null || EspHomeServer.isRunning()
+                    ? telemetryJson() : null;
+            if (state != null) {
+                EspHomeServer.publishState(state);
+            }
             if (mqtt != null) {
-                mqtt.publishState(telemetryJson());
+                mqtt.publishState(state);
                 lastPublishedWatch = telemetryCollector == null
                         ? lastPublishedWatch : telemetryCollector.readWatch();
             }
@@ -994,7 +1009,7 @@ public final class KioskService extends Service implements KioskCommandDispatche
      * value is read back out of the system settings, not remembered. Coalesced, so a slider dragged
      * across a dozen values publishes once rather than a dozen times.
      */
-    private void publishStateSoon() {
+    void publishStateSoon() {
         Handler handler = telemetryHandler;
         if (handler == null) {
             return;
@@ -1283,6 +1298,7 @@ public final class KioskService extends Service implements KioskCommandDispatche
         refreshAnnouncement();
         FleetServer.heartbeatSoon(this, "start");
         restartNetworkSpeaker(config);
+        restartEspHome(config);
     }
 
     private static String speakerInputsOf(KioskConfig config) {
@@ -1362,6 +1378,70 @@ public final class KioskService extends Service implements KioskCommandDispatche
     static boolean speakerRunning() {
         KioskService service = liveService();
         return service != null && service.networkSpeaker != null;
+    }
+
+    private static String espHomeInputsOf(KioskConfig config) {
+        return config.espHome + FIELD_SEPARATOR + config.espHomePort
+                + FIELD_SEPARATOR + config.deviceId;
+    }
+
+    /**
+     * Starts, moves or stops the ESPHome API server when its switch, its port or the panel's
+     * name changed; a port that was taken is tried again at every reload of the settings.
+     */
+    private void restartEspHome(KioskConfig config) {
+        String now = espHomeInputsOf(config);
+        if (now.equals(espHomeInputs) && (espHome != null || !config.espHome)) {
+            return;
+        }
+        stopEspHome();
+        espHomeInputs = now;
+        if (config.espHome) {
+            espHome = EspHomeServer.start(this, config.espHomePort, config.deviceId);
+        }
+        publishStateSoon();
+    }
+
+    private void stopEspHome() {
+        EspHomeServer server = espHome;
+        espHome = null;
+        if (server != null) {
+            server.stop();
+        }
+    }
+
+    /** The ESPHome switch, from either settings surface: on only while its port can be had. */
+    static String setEspHome(Context context, boolean on) {
+        KioskConfig config = KioskConfig.load(context);
+        if (on && !EspHomeServer.isRunning() && !SettingProbe.portFree(config.espHomePort)) {
+            return "port " + config.espHomePort + " is in use by another service on this"
+                    + " device; choose another port first";
+        }
+        KioskConfig.edit(context).espHome(on).apply();
+        reloadConfiguration(context);
+        return null;
+    }
+
+    /** The ESPHome port, typed on either surface; null when saved, else why not. */
+    static String saveEspHomePort(Context context, String typed) {
+        KioskConfig config = KioskConfig.load(context);
+        String digits = typed == null ? "" : typed.trim();
+        if (!digits.matches("\\d{1,5}")) {
+            return "the port must be a number";
+        }
+        int port = Integer.parseInt(digits);
+        String problem = KioskCommandDispatcher.validateEspHomePort(port, config.espHomePort,
+                config.httpPort, config.fleetPort, config.networkSpeakerPort);
+        if (problem != null) {
+            return problem;
+        }
+        boolean ours = port == config.espHomePort && EspHomeServer.isRunning();
+        if (!ours && config.espHome && !SettingProbe.portFree(port)) {
+            return "port " + port + " is already in use by another service on this device";
+        }
+        KioskConfig.edit(context).espHomePort(port).apply();
+        reloadConfiguration(context);
+        return null;
     }
 
     /**
@@ -1648,6 +1728,7 @@ public final class KioskService extends Service implements KioskCommandDispatche
         startFleetServer();
         refreshAnnouncement();
         restartNetworkSpeaker(config);
+        restartEspHome(config);
     }
 
     private void stopControllers() {
@@ -1667,6 +1748,8 @@ public final class KioskService extends Service implements KioskCommandDispatche
         }
         stopNetworkSpeaker();
         speakerInputs = null;
+        stopEspHome();
+        espHomeInputs = null;
     }
 
     private void stopTelemetry() {
@@ -1864,6 +1947,9 @@ public final class KioskService extends Service implements KioskCommandDispatche
             applied.put("network_speaker", config.networkSpeaker);
             applied.put("network_speaker_port", config.networkSpeakerPort);
             applied.put("network_speaker_state", KioskRuntimeState.speakerState());
+            applied.put("esphome", config.espHome);
+            applied.put("esphome_port", config.espHomePort);
+            applied.put("esphome_state", EspHomeServer.stateLine(config));
             applied.put("dashboard_cameras", KioskConfig.dashboardCamerasOf(this));
             applied.put("camera_layout", KioskConfig.cameraLayoutOf(this));
             applied.put("camera_big", KioskConfig.cameraBigOf(this));
@@ -2340,6 +2426,12 @@ public final class KioskService extends Service implements KioskCommandDispatche
     private void handleMqttCommand(
             String id, String command, org.json.JSONObject arguments) {
         Log.i(TAG, "MQTT command " + command + " id=" + id);
+        KioskCommandDispatcher.Result result = dispatchJson(command, arguments);
+        mqttController.publishCommandResult(id, result.status, result.detail);
+    }
+
+    /** A command with JSON arguments, as MQTT and the ESPHome API send them. */
+    KioskCommandDispatcher.Result dispatchJson(String command, org.json.JSONObject arguments) {
         Boolean enabled = null;
         if (arguments.has("enabled")) {
             // Shared parser, shared refusal. optBoolean(..., false) coerced any non-boolean to
@@ -2347,9 +2439,7 @@ public final class KioskService extends Service implements KioskCommandDispatche
             // turned it on, both "accepted".
             enabled = KioskCommandDispatcher.parseEnabledFlag(arguments.opt("enabled"));
             if (enabled == null) {
-                mqttController.publishCommandResult(id, "rejected",
-                        "enabled must be true or false");
-                return;
+                return new KioskCommandDispatcher.Result("rejected", "enabled must be true or false");
             }
         }
         KioskCommandDispatcher.CommandArgs args = new KioskCommandDispatcher.CommandArgs(
@@ -2359,8 +2449,7 @@ public final class KioskService extends Service implements KioskCommandDispatche
                 arguments.has("value") ? arguments.optString("value", null) : null,
                 arguments.isNull("beacon") ? null : arguments.optString("beacon", null),
                 namedArguments(arguments));
-        KioskCommandDispatcher.Result result = dispatch(command, args);
-        mqttController.publishCommandResult(id, result.status, result.detail);
+        return dispatch(command, args);
     }
 
     @Override
@@ -2548,6 +2637,11 @@ public final class KioskService extends Service implements KioskCommandDispatche
             if (startupGate == null || !startupGate.isPending()) {
                 startFleetServer();
                 refreshAnnouncement();
+                // An ESPHome key the Keystore would not give before the unlock: read it now.
+                if (EspHomeServer.keyUnreadable()) {
+                    espHomeInputs = null;
+                    restartEspHome(KioskConfig.load(KioskService.this));
+                }
             }
         }
     };
@@ -3448,6 +3542,7 @@ public final class KioskService extends Service implements KioskCommandDispatche
         if (mqtt != null && !tagId.isEmpty()) {
             mqtt.publishTagRead(tagId);
         }
+        EspHomeServer.tagRead(tagId);
         publishStateSoon();
     }
 

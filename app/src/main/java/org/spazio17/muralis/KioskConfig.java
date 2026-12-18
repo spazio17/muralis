@@ -125,6 +125,19 @@ final class KioskConfig {
      * file, since two panels with one UDN would be one device to a controller.
      */
     private static final String NETWORK_SPEAKER_UDN = "network_speaker_udn";
+    /**
+     * The ESPHome API server (EspHomeServer): off until a person switches it on, and its port,
+     * 6053 as on every ESPHome device. Its key is a secret, stored in the SecretStore only.
+     */
+    private static final String ESPHOME = "esphome";
+    private static final String ESPHOME_PORT = "esphome_port";
+    static final int DEFAULT_ESPHOME_PORT = 6053;
+    static final String ESPHOME_KEY = "esphome_key";
+    /**
+     * The panel's MAC address to the ESPHome API, minted once: the smart home knows the device by
+     * it, so it must outlive a rename. Not a setting, never in a settings file.
+     */
+    private static final String ESPHOME_MAC = "esphome_mac";
     /** The fleet's alerts, stored under the keys both surfaces use. */
     private static final String ALERT_OFFLINE_MINUTES = "alert_offline_minutes";
     private static final String ALERT_PAGE_ERROR = "alert_page_error";
@@ -182,6 +195,9 @@ final class KioskConfig {
      */
     boolean networkSpeaker;
     int networkSpeakerPort = DEFAULT_NETWORK_SPEAKER_PORT;
+    /** Whether the ESPHome API server runs; off by default, as every remote surface. */
+    boolean espHome;
+    int espHomePort = DEFAULT_ESPHOME_PORT;
     /** The fleet's alerts: thresholds and destinations; see FleetAlerts. */
     FleetAlerts.Settings alerts = new FleetAlerts.Settings();
     String httpAdminPassword = "";
@@ -287,6 +303,8 @@ final class KioskConfig {
         config.networkSpeaker = preferences.getBoolean(NETWORK_SPEAKER, false);
         config.networkSpeakerPort = preferences.getInt(NETWORK_SPEAKER_PORT,
                 DEFAULT_NETWORK_SPEAKER_PORT);
+        config.espHome = preferences.getBoolean(ESPHOME, false);
+        config.espHomePort = preferences.getInt(ESPHOME_PORT, DEFAULT_ESPHOME_PORT);
         config.alerts = alertsOf(preferences, secrets);
         String storedAdminPassword = secrets.getOrNull(HTTP_ADMIN_PASSWORD);
         config.httpAdminPassword = storedAdminPassword == null ? "" : storedAdminPassword;
@@ -472,6 +490,16 @@ final class KioskConfig {
 
         Editor networkSpeakerPort(int value) {
             plain.putInt(NETWORK_SPEAKER_PORT, value);
+            return this;
+        }
+
+        Editor espHome(boolean value) {
+            plain.putBoolean(ESPHOME, value);
+            return this;
+        }
+
+        Editor espHomePort(int value) {
+            plain.putInt(ESPHOME_PORT, value);
             return this;
         }
 
@@ -2136,6 +2164,28 @@ final class KioskConfig {
             preferences.edit().putString(NETWORK_SPEAKER_UDN, udn).commit();
         }
         return udn;
+    }
+
+    /**
+     * A locally administered unicast MAC address, made at random once and kept: Android hides
+     * the real one, and Home Assistant drops a device whose MAC changes.
+     */
+    static String espHomeMacOf(Context context) {
+        SharedPreferences preferences = storageContext(context)
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String mac = preferences.getString(ESPHOME_MAC, "");
+        if (!mac.matches("[0-9a-f]{12}")) {
+            byte[] bytes = new byte[6];
+            new java.security.SecureRandom().nextBytes(bytes);
+            bytes[0] = (byte) ((bytes[0] & 0xFC) | 0x02);
+            StringBuilder made = new StringBuilder();
+            for (byte b : bytes) {
+                made.append(String.format(java.util.Locale.ROOT, "%02x", b & 0xFF));
+            }
+            mac = made.toString();
+            preferences.edit().putString(ESPHOME_MAC, mac).commit();
+        }
+        return mac;
     }
 
     /** The web admin's stored port alone, for the member endpoint's start. */

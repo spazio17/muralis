@@ -222,6 +222,18 @@ final class SettingsImport {
                 }
                 return problem;
             }
+            case "esphome_port": {
+                int speakerPort = imported.containsKey("network_speaker_port")
+                        ? (Integer) imported.get("network_speaker_port")
+                        : current.networkSpeakerPort;
+                String problem = KioskCommandDispatcher.validateEspHomePort(number,
+                        current.espHomePort, adminPort, memberPort, speakerPort);
+                if (problem == null && number != current.espHomePort
+                        && !SettingProbe.portFree(number)) {
+                    problem = "port " + number + " is already in use on this device";
+                }
+                return problem;
+            }
             case "browser_user_agent":
                 return BrowserOptions.checkUserAgent(text);
             case "browser_text_size":

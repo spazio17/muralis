@@ -26,8 +26,9 @@ on purpose.
   and the app refreshes itself once at night.
 - **Display.** Display off, brightness, orientation, Ambient (what shows while nobody uses the
   panel), a status light drawn as a coloured frame, pop-ups over the screen, and network cameras.
-- **Remote control.** A web admin over HTTPS, an HTTP API and MQTT with discovery for smart-home
-  systems, a screenshot and a diagnostics file on request, a settings file and a setup QR.
+- **Remote control.** A web admin over HTTPS, an HTTP API, MQTT with discovery for smart-home
+  systems, the ESPHome native API, a screenshot and a diagnostics file on request, a settings
+  file and a setup QR.
 - **Sensors and automations.** The device's sensors, its camera and microphone, Bluetooth beacons
   and NFC, and "when this, then that" rules that act on the panel itself.
 - **Fleet.** Panels on one network trust each other by their own keys and manage each other from
@@ -68,8 +69,9 @@ on purpose.
   releasing lock task, never by widening that list.
 - **Remote surfaces fail closed.** No default password or PIN. The web admin listens only once a
   password of sufficient length exists; MQTT starts only once a broker is set; the network
-  speaker (DLNA, which has no password) runs only once switched on. The fleet's member
-  endpoint listens on every panel but admits only keys the panel trusts, apart from the narrow
+  speaker (DLNA, which has no password) runs only once switched on; the ESPHome API runs only
+  once switched on, and takes a first key only over its encryption while pairing is open. The fleet's
+  member endpoint listens on every panel but admits only keys the panel trusts, apart from the narrow
   join, invitation and check-in routes while they are open. Request sizes are bounded.
 - **A refusal always has a reason,** and a command never claims a success it did not have.
 - **Secrets are never in plain text,** neither stored nor drawn on screen: password boxes render

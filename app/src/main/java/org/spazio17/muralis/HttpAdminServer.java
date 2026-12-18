@@ -50,7 +50,7 @@ final class HttpAdminServer {
      */
     private static final java.util.Set<String> BOXED_SECTIONS = Collections.unmodifiableSet(
             new java.util.HashSet<>(java.util.Arrays.asList(
-                    "dashboard", "mqtt", "webadmin", "fleet", "sequences", "panel",
+                    "dashboard", "mqtt", "esphome", "webadmin", "fleet", "sequences", "panel",
                     "certificate", "adopt")));
     private static final int SOCKET_TIMEOUT_MS = 10_000;
 
@@ -1955,6 +1955,15 @@ final class HttpAdminServer {
                         form.get("network_speaker_port"));
                 return refused == null ? null : "Not saved: " + refused + ".";
             }
+            case "esphome": {
+                if ("pair_again".equals(form.get("esphome_action"))) {
+                    // The state line under the switch says the rest: ready to pair, and how long.
+                    EspHomeServer.pairAgain(context);
+                    return null;
+                }
+                String refused = KioskService.saveEspHomePort(context, form.get("esphome_port"));
+                return refused == null ? null : "Not saved: " + refused + ".";
+            }
             case "webadmin": {
                 String stale = staleFormRefusal(form, Integer.toString(fresh.httpPort));
                 if (stale != null) {
@@ -2149,6 +2158,13 @@ final class HttpAdminServer {
                         return "Not switched on: " + refused + ".";
                     }
                 }
+                if (form.containsKey("esphome")) {
+                    String refused = KioskService.setEspHome(context,
+                            isTrue(form.get("esphome")));
+                    if (refused != null) {
+                        return "Not switched on: " + refused + ".";
+                    }
+                }
                 if (form.containsKey("stats_overlay")) {
                     KioskConfig.edit(context)
                             .statsOverlay(isTrue(form.get("stats_overlay")))
@@ -2288,7 +2304,8 @@ final class HttpAdminServer {
                 || key.startsWith("integration_") || key.startsWith("fleet_group_")
                 || key.startsWith("alert_")
                 || java.util.Arrays.asList("device_id", "display_off_method", "http_certificate",
-                        "network_speaker", "stats_overlay", "status_light", "status_light_color",
+                        "network_speaker", "esphome", "stats_overlay", "status_light",
+                        "status_light_color",
                         "volume_buttons_disabled", "fleet_follows", "ambient_album",
                         "ambient_credit", "ambient_credit_corner", "ambient_dim_percent",
                         "ambient_mode", "ambient_off_seconds", "ambient_one_per_start",
@@ -2304,7 +2321,8 @@ final class HttpAdminServer {
                 || key.equals("fleet_follows") || key.equals("volume_buttons_disabled")
                 || key.equals("status_light") || key.equals("stats_overlay")
                 || key.equals("ambient_shuffle") || key.equals("ambient_one_per_start")
-                || key.equals("ambient_credit") || key.equals("network_speaker");
+                || key.equals("ambient_credit") || key.equals("network_speaker")
+                || key.equals("esphome");
     }
 
     /**
@@ -2549,6 +2567,9 @@ final class HttpAdminServer {
                 + "<path d=\"M9.9 9.9L6.2 6.2M14.1 9.9l3.7-3.7M9.9 14.1l-3.7 3.7M14.1 14.1l3.7 3.7\"/>");
         paths.put("web", "<circle cx=\"12\" cy=\"12\" r=\"9\"/>"
                 + "<path d=\"M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18\"/>");
+        // A chip with its pins, the panel's ic_esphome.
+        paths.put("esphome", "<path d=\"M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4"
+                + "M17 10h4M17 14h4\"/>");
         // Three panels that know each other, the panel's ic_fleet.
         paths.put("fleet", "<circle cx=\"5\" cy=\"7\" r=\"2.5\"/><circle cx=\"19\" cy=\"7\" r=\"2.5\"/>"
                 + "<circle cx=\"12\" cy=\"18\" r=\"2.5\"/>"
@@ -2687,6 +2708,8 @@ final class HttpAdminServer {
                 sums.get("integrations"), integrationsBody(), "Automation"});
         sections.add(new String[] {"mqtt", "mqtt", "MQTT", sums.get("mqtt"),
                 mqttBody(config, notice, noticeSection), "Connections"});
+        sections.add(new String[] {"esphome", "esphome", "ESPHome", sums.get("esphome"),
+                espHomeBody(config, notice, noticeSection), "Connections"});
         sections.add(new String[] {"webadmin", "web", "Web admin", sums.get("webadmin"),
                 webAdminBody(config, notice, noticeSection), "Connections"});
         // "All panels" where people read it (Juri, 2026-10-27); the code keeps "fleet".
@@ -2769,6 +2792,7 @@ final class HttpAdminServer {
         sums.put("integrations", integrationsSummary());
         sums.put("mqtt", config.mqttHost.isEmpty() ? "Not configured"
                 : config.mqttHost + ":" + config.mqttPort);
+        sums.put("esphome", config.espHome ? "On · port " + config.espHomePort : "Off");
         sums.put("webadmin", "Port " + config.httpPort + (!secure() ? " · HTTP" : " · HTTPS")
                 + (config.webAdminEnabled ? "" : " · off"));
         sums.put("fleet", FleetServer.summaryOf(context));
@@ -6147,6 +6171,37 @@ final class HttpAdminServer {
                         " data-setting=\"volume_buttons_disabled\"",
                         KioskConfig.volumeButtonsDisabled(context))
                 + "</div>";
+    }
+
+    /** Under the ESPHome switch, on both surfaces. */
+    static final String ESPHOME_NOTE = "Lets a smart home with an ESPHome integration add this"
+            + " panel: the screen and status lights, the sensors, touches and NFC tags. After"
+            + " switching on, the panel waits ten minutes to be added.";
+    /** The question before Pair again, on both surfaces. */
+    static final String ESPHOME_PAIR_AGAIN = "The smart home that added this panel loses the"
+            + " connection, and for ten minutes a smart home can add the panel again.";
+
+    /**
+     * The ESPHome API (EspHomeServer): the switch, applied at once as on the panel, its state
+     * line, the port with Save, and Pair again.
+     */
+    private String espHomeBody(KioskConfig config, String notice, String noticeSection) {
+        return "<div class=\"switches\">"
+                + switchRow("esphome", "ESPHome API", " data-setting=\"esphome\"",
+                        config.espHome)
+                + "</div>"
+                + "<p class=\"hint\">" + escapeHtml(ESPHOME_NOTE) + "</p>"
+                + "<p class=\"hint\" id=\"esphome-state\">"
+                + escapeHtml(EspHomeServer.stateLine(config)) + ".</p>"
+                + sectionFormStart("esphome", notice, noticeSection)
+                + field("number", "esphome_port", "Port", Integer.toString(config.espHomePort))
+                + sectionFormEnd("Save")
+                + "<form method=\"post\" action=\"" + settingsAt("esphome") + "\">"
+                + "<input type=\"hidden\" name=\"section\" value=\"esphome\">"
+                + "<input type=\"hidden\" name=\"esphome_action\" value=\"pair_again\">"
+                + "<div class=\"actions tight\"><button type=\"submit\" class=\"danger\""
+                + " data-confirm=\"" + escapeHtml(ESPHOME_PAIR_AGAIN) + "\">Pair again</button>"
+                + "</div></form>";
     }
 
     private String webAdminBody(KioskConfig config, String notice, String noticeSection) {

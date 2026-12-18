@@ -1670,6 +1670,8 @@ public final class KioskActivity extends Activity {
                 }
                 return true;
             }
+            // The smart home's touch event (ESPHome), for every touch on every screen.
+            EspHomeServer.touched();
             // A touch proves the screen is on: a sleep that never darkened, or a wake this
             // activity was not told about, must not leave Ambient's clock blocked.
             asleep = false;
@@ -4834,6 +4836,28 @@ public final class KioskActivity extends Activity {
         EditText speakerPortInput = themedInput(theme,
                 Integer.toString(config.networkSpeakerPort), false);
         speakerPortInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        // The ESPHome API (EspHomeServer): the switch applies at once, as the speaker's does;
+        // its state line follows the pairing and the connections below.
+        CompoundButton espHomeInput = themedSwitch(theme, "ESPHome API", config.espHome);
+        TextView espHomeState = new FlushText(this);
+        espHomeState.setTextSize(14);
+        espHomeState.setTextColor(theme.subtext);
+        espHomeInput.setOnCheckedChangeListener((button, checked) -> {
+            if (syncingLiveControls) {
+                return;
+            }
+            String refused = KioskService.setEspHome(this, checked);
+            if (refused != null) {
+                Toast.makeText(this, "Not switched on: " + refused + ".", Toast.LENGTH_LONG)
+                        .show();
+                syncingLiveControls = true;
+                button.setChecked(false);
+                syncingLiveControls = false;
+            }
+        });
+        EditText espHomePortInput = themedInput(theme, Integer.toString(config.espHomePort),
+                false);
+        espHomePortInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         CompoundButton volumeButtonsInput = themedSwitch(theme, "Disable volume buttons",
                 config.volumeButtonsDisabled);
         volumeButtonsInput.setOnCheckedChangeListener((button, checked) ->
@@ -4890,6 +4914,9 @@ public final class KioskActivity extends Activity {
                     // A change made on the web shows here within a second, and why it is not on.
                     boolean speakerOn = KioskConfig.load(KioskActivity.this).networkSpeaker;
                     setCheckedIfChanged(speakerInput, speakerOn);
+                    KioskConfig espHomeNow = KioskConfig.load(KioskActivity.this);
+                    setCheckedIfChanged(espHomeInput, espHomeNow.espHome);
+                    espHomeState.setText(EspHomeServer.stateLine(espHomeNow) + ".");
                     String speaking = KioskRuntimeState.speakerState();
                     speakerState.setText(speakerOn && !"on".equals(speaking)
                             ? "Not on: " + speaking + "." : "");
@@ -4989,6 +5016,35 @@ public final class KioskActivity extends Activity {
         LinearLayout.LayoutParams volumeButtonsParams = matchWrapClose();
         volumeButtonsParams.topMargin = dp(14);
         speakerCard.addView(volumeButtonsInput, volumeButtonsParams);
+
+        // The ESPHome API, under Connections beside MQTT: either, both or neither.
+        LinearLayout espHomeCard = sectionBody(theme);
+        espHomeCard.addView(espHomeInput, matchWrap());
+        TextView espHomeNote = new FlushText(this);
+        espHomeNote.setText(HttpAdminServer.ESPHOME_NOTE);
+        espHomeNote.setTextColor(theme.subtext);
+        espHomeNote.setTextSize(14);
+        espHomeCard.addView(espHomeNote, matchWrapClose());
+        espHomeState.setText(EspHomeServer.stateLine(config) + ".");
+        espHomeCard.addView(espHomeState, matchWrapClose());
+        addField(espHomeCard, theme, "Port", espHomePortInput);
+        Button espHomeSave = primaryButton(theme, "Save");
+        espHomeSave.setOnClickListener(view -> {
+            String refused = KioskService.saveEspHomePort(this,
+                    espHomePortInput.getText().toString());
+            Toast.makeText(this, refused == null ? "Saved." : "Not saved: " + refused + ".",
+                    refused == null ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+        });
+        Button espHomePair = dangerOutlinedButton(theme, "Pair again");
+        espHomePair.setOnClickListener(view -> {
+            Runnable stay = currentScreen != null ? currentScreen : this::showSettings;
+            showConfirm("Pair again?", HttpAdminServer.ESPHOME_PAIR_AGAIN, "Pair again", true,
+                    () -> {
+                        EspHomeServer.pairAgain(this);
+                        stay.run();
+                    }, stay);
+        });
+        espHomeCard.addView(fittingButtonRow(espHomeSave, espHomePair), matchWrap());
 
         // Integrations: one row an added integration with its status line, then More
         // integration settings, as Cameras lists its cameras; a row opens the Integrations page.
@@ -5243,6 +5299,8 @@ public final class KioskActivity extends Activity {
                 new Section(GROUP_CONNECTIONS, R.drawable.ic_mqtt, "MQTT",
                         c -> c.mqttHost.isEmpty() ? "Not configured"
                                 : c.mqttHost + ":" + c.mqttPort, mqttCard),
+                new Section(GROUP_CONNECTIONS, R.drawable.ic_esphome, "ESPHome",
+                        c -> c.espHome ? "On · port " + c.espHomePort : "Off", espHomeCard),
                 new Section(GROUP_CONNECTIONS, R.drawable.ic_web, "Web admin",
                         c -> webAdminSummary(c), httpCard),
                 // "All panels" where people read it (2026-10-27); the code keeps "fleet".
