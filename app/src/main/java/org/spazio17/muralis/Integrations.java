@@ -313,42 +313,6 @@ public final class Integrations {
         }
     }
 
-    /**
-     * The kinds that have a page of their own, the dashboard's fourth choice (2026-10-26): the
-     * Bitcoin clock, drawn by BitcoinClockPage.
-     */
-    static final java.util.Set<String> PAGE_DEFINITIONS =
-            Collections.singleton("bitcoin");
-
-    /** Whether an integration of this kind has a page of its own the dashboard can show. */
-    static boolean hasPage(String definitionId) {
-        return PAGE_DEFINITIONS.contains(definitionId);
-    }
-
-    /**
-     * The added integration the dashboard may show for {@code nameOrId}, its instance id, matched
-     * by id or by name; null when none of those with a page matches.
-     */
-    static String pageInstance(List<Instance> instances, String nameOrId) {
-        for (Instance instance : instances) {
-            if (hasPage(instance.definition) && (instance.id.equals(nameOrId)
-                    || instance.name.equalsIgnoreCase(nameOrId))) {
-                return instance.id;
-            }
-        }
-        return null;
-    }
-
-    /** Whether any added integration has a page of its own. */
-    static boolean anyPage(List<Instance> instances) {
-        for (Instance instance : instances) {
-            if (hasPage(instance.definition)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     public static final String VALUES = "values";
     public static final String WEATHER = "weather";
     public static final String AGENDA = "agenda";
@@ -523,7 +487,8 @@ public final class Integrations {
     /**
      * The stored instances, in the order they were added. Malformed entries are dropped one by
      * one, so one bad entry does not take the others with it; an entry for a definition this
-     * app does not know (a newer Muralis wrote it) is kept, and the runner leaves it alone.
+     * app does not know (a newer Muralis wrote it, or an older one before the definition was
+     * removed) is kept, and the runner leaves it alone.
      */
     static List<Instance> parseInstances(String json) {
         List<Instance> instances = new java.util.ArrayList<>();

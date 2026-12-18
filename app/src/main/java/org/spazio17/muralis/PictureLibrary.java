@@ -386,20 +386,13 @@ final class PictureLibrary {
 
     /**
      * What uses a picture, in words, for its page and its delete question on both surfaces:
-     * Ambient through the album it plays, and a Bitcoin clock through the album behind it.
+     * Ambient through the album it plays.
      */
     java.util.List<String> usersOf(String uri, PlaylistDocument document) {
         java.util.List<String> users = new java.util.ArrayList<>();
         PlaylistDocument.Playlist active = document.active();
         if (active != null && active.items.contains(uri)) {
             users.add("Ambient, through " + active.name);
-        }
-        for (Integrations.Instance clock : BitcoinClockPage.pageInstances(app)) {
-            PlaylistDocument.Playlist behind =
-                    document.byId(KioskConfig.clockOptionsOf(app, clock.id).album);
-            if (behind != null && behind.items.contains(uri)) {
-                users.add(clock.name + ", through " + behind.name);
-            }
         }
         return users;
     }
@@ -484,15 +477,6 @@ final class PictureLibrary {
     List<Picture> listLocal() {
         ensurePlaylist();
         return listOf(playlists.load().active());
-    }
-
-    /**
-     * The pictures of the album {@code id}, in order, as Ambient lists its own: the Bitcoin
-     * clock's background. Empty for an album that is gone.
-     */
-    List<Picture> album(String id) {
-        ensurePlaylist();
-        return listOf(playlists.load().byId(id));
     }
 
     private List<Picture> listOf(PlaylistDocument.Playlist active) {

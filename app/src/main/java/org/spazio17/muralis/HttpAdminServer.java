@@ -205,7 +205,6 @@ final class HttpAdminServer {
     private final String speakersScript;
     private final String qrScript;
     private final String cameraScript;
-    private final String clockScript;
     private final String pageCss;
     /** The tab icon, the launcher icon as a data address. */
     private final String pageIcon;
@@ -295,7 +294,6 @@ final class HttpAdminServer {
         speakersScript = script(R.raw.admin_speakers);
         qrScript = script(R.raw.admin_qr);
         cameraScript = script(R.raw.admin_camera);
-        clockScript = script(R.raw.admin_clock);
         // The scheme's colours ride along, light and dark (Palettes).
         pageCss = readRawText(R.raw.admin) + "\n" + readRawText(R.raw.admin_palettes);
         // The launcher icon as the tab's icon (QA, 2026-10-29: the browser drew a blank page).
@@ -1279,52 +1277,6 @@ final class HttpAdminServer {
             writeResponse(output, notice == null || !notice.startsWith("Not ") ? 200 : 400,
                     "text/html; charset=utf-8", bytes(buildCamerasPage(notice,
                             savedItem("g:", form, notice), false)));
-        } else if (path.equals("/clock/page") && method.equals("GET")) {
-            String id = clockInstance(queryValue(query, "id"));
-            if (id == null) {
-                writeResponse(output, 404, "text/plain", bytes("No Bitcoin clock is added"));
-            } else {
-                java.util.Map<String, String> framed = new java.util.HashMap<>();
-                framed.put(FRAMED_BY_SELF, "1");
-                framed.put("Cache-Control", "no-store");
-                writeResponse(output, 200, "text/html; charset=utf-8", bytes(BitcoinClockPage.html(
-                        context, "/clock/state?id=" + urlEncode(id),
-                        "/clock/picture?id=" + urlEncode(id), true)), framed);
-            }
-        } else if (path.equals("/clock/state") && method.equals("GET")) {
-            String id = clockInstance(queryValue(query, "id"));
-            if (id == null) {
-                writeResponse(output, 404, "text/plain", bytes("No Bitcoin clock is added"));
-            } else {
-                writeResponse(output, 200, "application/json",
-                        bytes(BitcoinClockPage.state(context, id)),
-                        java.util.Collections.singletonMap("Cache-Control", "no-store"));
-            }
-        } else if (path.equals("/clock/picture") && method.equals("GET")) {
-            byte[] jpeg = clockInstance(queryValue(query, "id")) == null ? null
-                    : BitcoinClockPage.picture(context, queryValue(query, "a"),
-                            queryValue(query, "i"));
-            if (jpeg == null) {
-                writeResponse(output, 404, "text/plain", bytes("No such picture"));
-            } else {
-                writeResponse(output, 200, "image/jpeg", jpeg,
-                        java.util.Collections.singletonMap("Cache-Control", "no-store"));
-            }
-        } else if (path.equals("/clock-options") && method.equals("GET")) {
-            String id = clockInstance(queryValue(query, "id"));
-            writeResponse(output, id == null ? 404 : 200, "text/html; charset=utf-8",
-                    bytes(buildClockOptionsPage(id, null)));
-        } else if (path.equals("/clock-options") && method.equals("POST")) {
-            Map<String, String> form = parseFormBody(headers, body);
-            String id = clockInstance(form.get("id"));
-            String refused = id == null ? "no Bitcoin clock is added" : saveClockOptions(id, form);
-            if (refused == null) {
-                writeResponse(output, 303, "text/plain", bytes("saved"),
-                        Collections.singletonMap("Location", "/clock-options?id=" + urlEncode(id)));
-            } else {
-                writeResponse(output, 400, "text/html; charset=utf-8",
-                        bytes(buildClockOptionsPage(id, "Not saved: " + refused + ".")));
-            }
         } else if (path.equals("/camera-view") && method.equals("GET")) {
             writeResponse(output, 200, "text/html; charset=utf-8", bytes(buildCameraViewPage(null)));
         } else if (path.equals("/camera-view") && method.equals("POST")) {
@@ -1650,10 +1602,6 @@ final class HttpAdminServer {
         } else if (path.equals("/privacy") && method.equals("GET")) {
             writeResponse(output, 200, "text/html; charset=utf-8", bytes(renderLegalPage(
                     context.getString(R.string.privacy_policy_title), R.raw.privacy)));
-        } else if (path.equals("/about/fonts") && method.equals("GET")) {
-            // The licence the Bitcoin clock's fonts ship under, as the licence asks.
-            writeResponse(output, 200, "text/plain; charset=utf-8",
-                    bytes(readRawText(R.raw.clock_fonts_ofl)));
         } else if (path.equals("/about") && method.equals("GET")) {
             writeResponse(output, 200, "text/html; charset=utf-8", bytes(renderAboutPage()));
         } else if (path.equals("/terms") && method.equals("GET")) {
@@ -1856,9 +1804,7 @@ final class HttpAdminServer {
                 }
                 String storedShows = KioskConfig.dashboardShowsOf(context);
                 if (form.containsKey("shows_baseline")
-                        && (!storedShows.equals(form.get("shows_baseline"))
-                        || !KioskConfig.dashboardIntegrationOf(context)
-                                .equals(form.getOrDefault("integration_baseline", "")))) {
+                        && !storedShows.equals(form.get("shows_baseline"))) {
                     return "Not saved: the dashboard was changed elsewhere while this page was"
                             + " open. The dashboard now shows " + wordOf(storedShows) + ".";
                 }
@@ -1867,7 +1813,7 @@ final class HttpAdminServer {
                 if (!KioskCommandDispatcher.DASHBOARD_PAGE.equals(shows)
                         && url.equals(fresh.dashboardUrl)) {
                     // Another answer saved, the address as it was: only the choice changes.
-                    return saveDashboardShows(shows, form.get("dashboard_integration"));
+                    return saveDashboardShows(shows);
                 }
                 // The dispatcher's rules, not local ones: this box used to store what
                 // dashboard.url would refuse with a reason, so a schemeless address was retried
@@ -1887,7 +1833,7 @@ final class HttpAdminServer {
                     // the dispatcher uses, so the two paths cannot disagree again.
                     kioskService.setDashboardUrl(url);
                 }
-                return saveDashboardShows(shows, form.get("dashboard_integration"));
+                return saveDashboardShows(shows);
             }
             case "certificates": {
                 String host = form.getOrDefault("host", "");
@@ -2854,9 +2800,6 @@ final class HttpAdminServer {
         if (!KioskConfig.shownCamerasOf(context).isEmpty()) {
             return "Cameras: " + KioskConfig.shownCamerasOf(context);
         }
-        if (!KioskConfig.shownIntegrationOf(context).isEmpty()) {
-            return BitcoinClockPage.nameOf(context, KioskConfig.shownIntegrationOf(context));
-        }
         String host = config.dashboardUrl.replaceFirst("^[a-z]+://", "").replaceFirst("/.*$", "");
         return host.isEmpty() ? "No dashboard yet" : host;
     }
@@ -3105,7 +3048,6 @@ final class HttpAdminServer {
             }
             html.append("</dl></section>");
         }
-        html.append("<p class=\"hint\"><a href=\"/about/fonts\">The fonts' licence</a></p>");
         html.append("</div>").append(themeScript).append("</main></body></html>");
         return html.toString();
     }
@@ -5023,16 +4965,14 @@ final class HttpAdminServer {
     // ---- the bodies, each the section's essentials in the texts the page has always had
 
     /**
-     * The Dashboard's choice and integration from its Save, through the service as a command
-     * would; null when stored, else why not, in the section's words.
+     * The Dashboard's choice from its Save, through the service as a command would; null when
+     * stored, else why not, in the section's words.
      */
-    private String saveDashboardShows(String shows, String integration) {
-        if (KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(shows) && integration != null
-                && !integration.isEmpty()) {
-            String refused = kioskService.setDashboardIntegration(integration);
-            if (refused != null) {
-                return "Not saved: " + refused + ".";
-            }
+    private String saveDashboardShows(String shows) {
+        // A value outside the three (a hand-made post, or "integration" from before 0.7.3) is
+        // refused with the reason, as dashboard.show refuses it; the editor would store the page.
+        if (!KioskConfig.isDashboardShows(shows)) {
+            return "Not saved: the choice must be page, app or cameras.";
         }
         if (shows.equals(KioskConfig.dashboardShowsOf(context))) {
             return null;
@@ -5058,56 +4998,25 @@ final class HttpAdminServer {
 
     private String dashboardBody(KioskConfig config, String notice, String noticeSection) {
         // What the dashboard shows, first and as a choice, as on the panel: the web page and its
-        // address, an app, cameras, or an integration's own page. Every answer and its fields
-        // are drawn; admin_setting.js shows the picked one as a draft, and the one Save stores
-        // the choice, the integration and the address together (Juri, 2026-10-27). Without
+        // address, an app, or cameras. Every answer and its fields are drawn; admin_setting.js
+        // shows the picked one as a draft, and the one Save stores the choice and the address
+        // together (dashboard review, 2026-10-27). Without
         // scripting all of them show and Save still posts the radio picked.
         String stored = KioskConfig.dashboardShowsOf(context);
         String chosenApp = KioskConfig.chosenAppOf(context);
         String chosenCameras = KioskConfig.dashboardCamerasOf(context);
-        java.util.List<Integrations.Instance> pages = BitcoinClockPage.pageInstances(context);
-        String storedIntegration = KioskConfig.dashboardIntegrationOf(context);
-        String integration = Integrations.pageInstance(pages, storedIntegration) != null
-                ? storedIntegration : pages.isEmpty() ? "" : pages.get(0).id;
-        // Cameras, the third answer, once there is a camera or a group to show; Integration, the
-        // fourth, once an integration with a page of its own is added (the Bitcoin clock).
+        // Cameras, the third answer, once there is a camera or a group to show.
         boolean offerCameras = KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(stored)
                 || !KioskConfig.camerasOf(context).isEmpty()
                 || !KioskConfig.cameraGroupsOf(context).isEmpty();
-        boolean offerIntegration = KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(stored)
-                || !pages.isEmpty();
         StringBuilder answers = new StringBuilder();
         for (String[] word : KioskCommandDispatcher.DASHBOARD_WORDS) {
-            if ((KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(word[0]) && !offerCameras)
-                    || (KioskCommandDispatcher.DASHBOARD_INTEGRATION.equals(word[0])
-                            && !offerIntegration)) {
+            if (KioskCommandDispatcher.DASHBOARD_CAMERAS.equals(word[0]) && !offerCameras) {
                 continue;
             }
             answers.append("<label><input type=\"radio\" name=\"dashboard_shows\" value=\"")
                     .append(word[0]).append('"').append(word[0].equals(stored) ? " checked" : "")
                     .append('>').append(escapeHtml(word[1])).append("</label>");
-        }
-        StringBuilder rows = new StringBuilder();
-        for (Integrations.Instance page : pages) {
-            // One row each: the radio chooses, the gear opens that integration's own options,
-            // chosen or not (Emmet's sketch, 2026-10-27).
-            BitcoinClock.Options clock = KioskConfig.clockOptionsOf(context, page.id);
-            int on = 0;
-            for (BitcoinClock.Screen screen : clock.screens) {
-                on += screen.on ? 1 : 0;
-            }
-            String id = escapeHtml(page.id);
-            rows.append("<li class=\"two\"><label class=\"rowlink plain\" for=\"dash-int-").append(id)
-                    .append("\"><span class=\"lead\"><input type=\"radio\" id=\"dash-int-").append(id)
-                    .append("\" name=\"dashboard_integration\" value=\"").append(id).append('"')
-                    .append(page.id.equals(integration) ? " checked" : "").append("></span>")
-                    .append("<span class=\"text\"><span class=\"h\">").append(escapeHtml(page.name))
-                    .append("</span><span class=\"s\">").append(escapeHtml(styleWord(clock.style)))
-                    .append(" · ").append(on).append(on == 1 ? " screen" : " screens")
-                    .append("</span></span></label><span class=\"trail\"><a class=\"ib\" href=\"/clock-options?id=")
-                    .append(urlEncode(page.id)).append("\" title=\"").append(escapeHtml(page.name))
-                    .append(" options\" aria-label=\"").append(escapeHtml(page.name)).append(" options\">")
-                    .append(glyph("tune")).append("</a></span></li>");
         }
         String problem = chosenApp.isEmpty() ? null : AppLock.problem(context, chosenApp);
         return sectionFormStart("dashboard", notice, noticeSection)
@@ -5116,7 +5025,6 @@ final class HttpAdminServer {
                 // staleFormRefusal. The baseline strings here must mirror saveSettings exactly.
                 + baselineField(config.dashboardUrl)
                 + hidden("shows_baseline", stored)
-                + hidden("integration_baseline", storedIntegration)
                 + "<div class=\"segradios\" role=\"radiogroup\" aria-label=\"Dashboard\""
                 + " id=\"dashboard-answers\">" + answers + "</div>"
                 + "<p class=\"hint\" id=\"dashboard-now\" hidden>Shows now: "
@@ -5142,242 +5050,9 @@ final class HttpAdminServer {
                 + "<div data-answer=\"cameras\"><ul class=\"list\">" + linkRow("/camera-view",
                         "cameras", chosenCameras.isEmpty() ? "No camera chosen yet" : chosenCameras,
                         "Choose the cameras", null, glyph("next")) + "</ul></div>"
-                + "<div data-answer=\"integration\"><ul class=\"list\">" + rows + "</ul></div>"
                 + "<div class=\"actions\" id=\"dashboard-save\"><button class=\"primary\""
                 + " type=\"submit\">Save</button><span class=\"hint\" id=\"dashboard-unsaved\""
                 + " hidden>Not saved</span></div></form>";
-    }
-
-    private static String styleWord(String style) {
-        for (String[] row : BitcoinClock.STYLE_WORDS) {
-            if (row[0].equals(style)) {
-                return row[1];
-            }
-        }
-        return style;
-    }
-
-    /** The added Bitcoin clock for {@code id}, its instance id; the first when none is named. */
-    private String clockInstance(String id) {
-        java.util.List<Integrations.Instance> pages = BitcoinClockPage.pageInstances(context);
-        if (id == null || id.isEmpty()) {
-            return pages.isEmpty() ? null : pages.get(0).id;
-        }
-        return Integrations.pageInstance(pages, id);
-    }
-
-    /**
-     * Clock options, as on the panel and laid out as page editors are (decided 2026-10-26): the
-     * options in one column of groups at the left, one open at a time, each closed group saying
-     * its value, Save pinned under them; the live preview at the right, kept in view, and pinned
-     * on top on a narrow screen. admin_clock.js shows each change in the preview at once, keeps
-     * the screens' order and the groups' value lines, and asks before leaving unsaved changes;
-     * without it the form still saves, the order as it was.
-     */
-    private String buildClockOptionsPage(String id, String notice) {
-        StringBuilder html = new StringBuilder(pageStart(id == null ? "Clock options"
-                : BitcoinClockPage.nameOf(context, id) + " options", null,
-                settingsAt("dashboard")));
-        if (id == null) {
-            return html.append("<p class=\"hint\">Add the Bitcoin clock in Integrations first.</p>")
-                    .append(pageEnd()).toString();
-        }
-        BitcoinClock.Options options = KioskConfig.clockOptionsOf(context, id);
-        if (notice != null) {
-            html.append(noticeHtml(notice));
-        }
-        html.append("<div class=\"clock-editor\">");
-        // The preview in the panel's own shape, read from its screen.
-        android.util.DisplayMetrics screen = context.getResources().getDisplayMetrics();
-        html.append("<div class=\"clock-stage\"><div class=\"clock-preview\" style=\"aspect-ratio:")
-                .append(screen.widthPixels).append('/').append(screen.heightPixels)
-                .append(";--ar:").append(String.format(java.util.Locale.ROOT, "%.4f",
-                        (float) screen.widthPixels / Math.max(1, screen.heightPixels)))
-                .append("\"><iframe id=\"clock-frame\" src=\"/clock/page?id=").append(urlEncode(id))
-                .append("\" title=\"Preview\"></iframe></div><div class=\"actions\">"
-                        + "<button type=\"button\" class=\"ib\" data-clock-step=\"-1\" title=\"Previous"
-                        + " screen\" aria-label=\"Previous screen\">" + glyph("prev") + "</button>"
-                        + "<button type=\"button\" class=\"ib\" data-clock-step=\"1\" title=\"Next"
-                        + " screen\" aria-label=\"Next screen\">" + glyph("next") + "</button>"
-                        + "<button type=\"button\" class=\"tonal\" id=\"clock-flash\">Show a new"
-                        + " block</button></div></div>");
-        html.append("<form method=\"post\" action=\"/clock-options\" id=\"clock-form\""
-                + " class=\"clock-options\">")
-                .append(hidden("id", id)).append(hidden("baseline", options.toJson()))
-                .append("<div class=\"clock-groups\">");
-        // Style, with its four colours under the names that style gives them; each style
-        // carries its own default colours and names for admin_clock.js to fill in on a switch.
-        StringBuilder styles = new StringBuilder();
-        for (String[] style : BitcoinClock.STYLE_WORDS) {
-            BitcoinClock.Options colours = BitcoinClock.withStyle(options, style[0]);
-            styles.append("<label><input type=\"radio\" name=\"style\" value=\"")
-                    .append(style[0]).append("\" data-colours=\"").append(colours.background)
-                    .append('|').append(colours.cells).append('|').append(colours.text)
-                    .append('|').append(colours.accent).append("\" data-words=\"")
-                    .append(String.join("|", BitcoinClock.colourWords(style[0])))
-                    .append("\" data-font=\"").append(BitcoinClock.usesFont(style[0]))
-                    .append("\"").append(style[0].equals(options.style) ? " checked" : "")
-                    .append('>').append(escapeHtml(style[1])).append("</label>");
-        }
-        String[] words = BitcoinClock.colourWords(options.style);
-        html.append(clockGroup("style", "Style", "<div class=\"segradios\""
-                + " role=\"radiogroup\" aria-label=\"Style\">" + styles + "</div>"
-                + clockColour("background", words[0], BitcoinClock.SWATCHES[0],
-                        options.background)
-                + clockColour("cells", words[1], BitcoinClock.SWATCHES[1], options.cells)
-                + clockColour("text", words[2], BitcoinClock.SWATCHES[2], options.text)
-                // Nixie's Lamp only while it has a label to sit by (admin_clock.js follows).
-                + "<div data-colour-block=\"accent\""
-                + (BitcoinClock.usesAccent(options.style, options.label) ? "" : " hidden") + ">"
-                + clockColour("accent", words[3], BitcoinClock.SWATCHES[3], options.accent)
-                + "</div>"));
-        // The digits' font, for the styles that draw them in it.
-        html.append(clockGroup("digits", "Font",
-                clockRadios("font", "Font", BitcoinClock.FONT_WORDS, options.font))
-                .replaceFirst("<details ", BitcoinClock.usesFont(options.style) ? "<details "
-                        : "<details hidden "));
-        html.append(clockGroup("layout", "Layout", "<p class=\"label\">Size</p>"
-                + clockRadios("size", "Size", BitcoinClock.SIZE_WORDS, options.size)
-                + "<p class=\"label\">Position</p>"
-                + clockRadios("position", "Position", BitcoinClock.POSITION_WORDS,
-                        options.position)
-                + "<p class=\"label\">Label</p>"
-                + clockRadios("label", "Label", BitcoinClock.LABEL_WORDS, options.label)
-                + "<p class=\"label\">Date and time</p>"
-                + clockRadios("strip", "Date and time", BitcoinClock.STRIP_WORDS, options.strip)));
-        // An album behind the clock, one picture a screen, darkened (2026-10-29).
-        StringBuilder albums = new StringBuilder(selectOption("", "None", options.album));
-        java.util.List<PlaylistDocument.Playlist> found =
-                PictureLibrary.get(context).playlists().load().all();
-        for (PlaylistDocument.Playlist album : found) {
-            albums.append(selectOption(album.id, album.name, options.album));
-        }
-        html.append(clockGroup("picture", "Background pictures",
-                selectField("clock-album", "album", "Album", null, albums.toString(),
-                        found.isEmpty() ? "No albums yet." : null)
-                        + "<div class=\"actions\"><a class=\"btn text\" href=\"/gallery\">"
-                        + "Manage albums in Gallery" + glyph("next") + "</a></div>"
-                        + "<label class=\"range\">Dimming <input type=\"range\" name=\"dim\""
-                        + " min=\"0\" max=\"" + BitcoinClock.MAX_DIM + "\" value=\"" + options.dim
-                        + "\"></label>"));
-        // The screens, in order, each on or off; the arrows move them, a name shows it.
-        StringBuilder rows = new StringBuilder();
-        StringBuilder order = new StringBuilder();
-        for (BitcoinClock.Screen one : options.screens) {
-            String name = escapeHtml(BitcoinClock.screenName(one.key));
-            order.append(order.length() == 0 ? "" : ",").append(one.key);
-            rows.append("<li data-key=\"").append(one.key).append("\">")
-                    .append("<button type=\"button\" class=\"ib\" data-move=\"-1\" title=\"Move ")
-                    .append(name).append(" up\" aria-label=\"Move ").append(name).append(" up\">")
-                    .append(glyph("arrow_up")).append("</button>")
-                    .append("<button type=\"button\" class=\"ib\" data-move=\"1\" title=\"Move ")
-                    .append(name).append(" down\" aria-label=\"Move ").append(name)
-                    .append(" down\">").append(glyph("arrow_down")).append("</button>")
-                    .append("<button type=\"button\" class=\"text\" data-show=\"").append(one.key)
-                    .append("\">").append(name).append("</button>")
-                    .append("<input type=\"checkbox\" class=\"sw\" name=\"on_").append(one.key)
-                    .append("\" value=\"1\" aria-label=\"").append(name).append('"')
-                    .append(one.on ? " checked" : "").append("></li>");
-        }
-        html.append(clockGroup("screens", "Screens", "<ul class=\"list clock-screens\">"
-                + rows + "</ul>" + hidden("screens", order.toString())));
-        html.append(clockGroup("time", "Time and flash",
-                field("number", "seconds", "Time per screen (seconds)",
-                        String.valueOf(options.seconds))
-                        + "<div class=\"switches\">"
-                        + switchRow("clock-flash-on", "Flash on a new block",
-                                " name=\"flash\" value=\"1\"", options.flash)
-                        + "</div><input type=\"hidden\" name=\"flash_sent\" value=\"1\">"));
-        html.append("</div><div class=\"clock-save\"><button class=\"primary\" type=\"submit\">Save"
-                + "</button><span class=\"hint\" id=\"clock-unsaved\" hidden>Not saved</span></div>"
-                + "</form></div>");
-        return html.append(clockScript).append(pageEnd()).toString();
-    }
-
-    /**
-     * One group of Clock options: a line with its name and value that opens it, one open at a
-     * time and all closed at first, so every value line shows (admin_clock.js closes the others
-     * and writes the value line).
-     */
-    private static String clockGroup(String key, String title, String body) {
-        return "<details class=\"clock-group\" data-group=\"" + key + "\"><summary><span class=\"text\"><span class=\"h\">" + escapeHtml(title)
-                + "</span><span class=\"s\" data-value=\"" + key + "\"></span></span>"
-                + glyph("down") + "</summary><div class=\"clock-body\">" + body + "</div></details>";
-    }
-
-    /** One colour of the clock: its swatches, which fill the box, and the r,g,b box. */
-    private static String clockColour(String name, String label, String[] swatches,
-            String value) {
-        StringBuilder html = new StringBuilder("<p class=\"label\" data-colour-label=\"" + name
-                + "\">" + escapeHtml(label) + "</p><div class=\"swatches\">");
-        for (String swatch : swatches) {
-            html.append("<button type=\"button\" class=\"swatch").append(swatch.equals(value)
-                    ? " on" : "").append("\" data-swatch=\"").append(name).append("\" data-rgb=\"")
-                    .append(swatch).append("\" style=\"background:rgb(").append(swatch)
-                    .append(")\" title=\"").append(swatch).append("\" aria-label=\"")
-                    .append(escapeHtml(label)).append(' ').append(swatch).append("\"></button>");
-        }
-        return html.append("</div>").append(field("text", name, label + " (r,g,b)", value))
-                .toString();
-    }
-
-    /** A plain group of radios over one of BitcoinClock's tables, saved with the form. */
-    private static String clockRadios(String name, String label, String[][] table,
-            String chosen) {
-        // Drawn as a segmented button, as on the panel, and still plain radios underneath.
-        StringBuilder radios = new StringBuilder("<div class=\"segradios\" role=\"radiogroup\""
-                + " aria-label=\"" + escapeHtml(label) + "\">");
-        for (String[] row : table) {
-            radios.append("<label><input type=\"radio\" name=\"").append(name)
-                    .append("\" value=\"").append(row[0]).append('"')
-                    .append(row[0].equals(chosen) ? " checked" : "").append('>')
-                    .append(escapeHtml(row[1])).append("</label>");
-        }
-        return radios.append("</div>").toString();
-    }
-
-    /**
-     * The Clock options form stored, or why not: refused whole when another surface changed the
-     * options since the page was drawn, or when a value breaks a rule.
-     */
-    private String saveClockOptions(String id, Map<String, String> form) {
-        BitcoinClock.Options stored = KioskConfig.clockOptionsOf(context, id);
-        if (!stored.toJson().equals(form.get("baseline"))) {
-            return "the options were changed elsewhere after this page loaded. The page now shows"
-                    + " the current ones";
-        }
-        Map<String, String> fields = new java.util.HashMap<>();
-        for (String key : new String[] {"style", "background", "cells", "text", "accent", "font",
-                "album", "dim", "size", "position", "label", "strip", "seconds"}) {
-            if (form.containsKey(key)) {
-                fields.put(key, form.get(key));
-            }
-        }
-        // A checkbox sends nothing when off: the hidden companions say the form was whole.
-        if (form.containsKey("flash_sent")) {
-            fields.put("flash", form.containsKey("flash") ? "1" : "0");
-        }
-        if (form.containsKey("screens")) {
-            StringBuilder order = new StringBuilder();
-            for (String key : form.get("screens").split(",")) {
-                order.append(order.length() == 0 ? "" : ",")
-                        .append(form.containsKey("on_" + key.trim()) ? "" : "-").append(key.trim());
-            }
-            fields.put("screens", order.toString());
-        }
-        String problem = BitcoinClock.problem(fields);
-        String album = fields.getOrDefault("album", "");
-        if (problem == null && !album.isEmpty()
-                && PictureLibrary.get(context).playlists().load().byId(album) == null) {
-            problem = "the album must be one of the Gallery's albums";
-        }
-        if (problem != null) {
-            return problem;
-        }
-        KioskConfig.storeClockOptions(context, id, BitcoinClock.apply(stored, fields));
-        // A clock its group shares goes to the other panels with the new look.
-        KioskService.publishTelemetrySoon(context);
-        return null;
     }
 
     /**
@@ -6924,7 +6599,7 @@ final class HttpAdminServer {
         if (definition == null) {
             return "<section class=\"card\"><h2>" + escapeHtml(instance.name) + "</h2>"
                     + "<p class=\"hint\">This version of Muralis does not have the "
-                    + escapeHtml(instance.definition) + " integration. A newer version added the integration."
+                    + escapeHtml(instance.definition) + " integration: it comes from a newer version, or it was removed."
                     + "</p><form method=\"post\" action=\"/integrations\"><input type=\"hidden\""
                     + " name=\"id\" value=\"" + escapeHtml(instance.id) + "\"><div class=\"actions\">"
                     + "<button type=\"submit\" class=\"danger\" name=\"what\" value=\"remove\""
@@ -7021,12 +6696,6 @@ final class HttpAdminServer {
                     .append("\">Remove</button>");
         }
         form.append("</div>");
-        if (!fresh && Integrations.hasPage(instance.definition)) {
-            // Its own page, the dashboard's fourth answer: how it looks is set there.
-            form.append("<div class=\"actions\"><a class=\"btn text\" href=\"/clock-options?id=")
-                    .append(urlEncode(instance.id)).append("\">Clock options").append(glyph("next"))
-                    .append("</a></div>");
-        }
         return form.append("</form>").toString();
     }
 
@@ -7567,7 +7236,7 @@ final class HttpAdminServer {
 
     /**
      * The Gallery (2026-10-26): one place for the pictures, apart from what uses them. Two
-     * tabs: Albums, the named lists Ambient and the Bitcoin clock pick from, and Pictures, the
+     * tabs: Albums, the named lists Ambient picks from, and Pictures, the
      * folder browser with Added here (the uploads) and the panel's own folders, where pictures
      * are added, opened, selected into an album or deleted.
      */
@@ -10543,8 +10212,8 @@ final class HttpAdminServer {
         header.append("Content-Type: ").append(contentType).append("\r\n");
         header.append("Content-Length: ").append(body.length).append("\r\n");
         // Never inside another site's frame, where a signed-in browser's clicks would pass the
-        // same-origin check, and never a type guessed from the bytes. The one page shown inside
-        // this server's own pages, the Bitcoin clock's preview, may be framed by them alone.
+        // same-origin check, and never a type guessed from the bytes. A page that asks to be
+        // framed by this server's own pages (FRAMED_BY_SELF) may be framed by them alone.
         boolean ownFrame = extraHeaders.containsKey(FRAMED_BY_SELF);
         header.append(ownFrame ? "X-Frame-Options: SAMEORIGIN\r\nContent-Security-Policy:"
                 + " frame-ancestors 'self'\r\n" : "X-Frame-Options: DENY\r\n"

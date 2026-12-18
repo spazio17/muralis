@@ -51,7 +51,7 @@ public final class AutomationsTest {
     }
 
     private static final String KUMA = "int_uptimekuma1_any_down";
-    private static final String HEIGHT = "int_bitcoin1_height";
+    private static final String COUNT = "int_webvalue1_value";
     private static final String ROOM = "int_cal1_room";
 
     private static Map<String, String> names() {
@@ -65,7 +65,7 @@ public final class AutomationsTest {
         names.put(Automations.TIME, Automations.TIME_NAME);
         names.put(Automations.CAMERAS, Automations.CAMERAS_NAME);
         names.put(KUMA, "Any monitor down");
-        names.put(HEIGHT, "Block height");
+        names.put(COUNT, "Visitors today");
         names.put(ROOM, "Room");
         return names;
     }
@@ -74,11 +74,11 @@ public final class AutomationsTest {
     private static void integrations() {
         Integrations.ValueSpec down = new Integrations.ValueSpec("any_down", "Any monitor down",
                 Integrations.Type.FLAG, "");
-        Integrations.ValueSpec height = new Integrations.ValueSpec("height", "Block height",
+        Integrations.ValueSpec count = new Integrations.ValueSpec("value", "Visitors today",
                 Integrations.Type.NUMBER, "");
         Integrations.ValueSpec room = new Integrations.ValueSpec("room", "Room",
                 Integrations.Type.TEXT, "");
-        Integrations.lookup = id -> id.equals(KUMA) ? down : id.equals(HEIGHT) ? height
+        Integrations.lookup = id -> id.equals(KUMA) ? down : id.equals(COUNT) ? count
                 : id.equals(ROOM) ? room : null;
     }
 
@@ -721,8 +721,8 @@ public final class AutomationsTest {
                 + "\"cooldown\":0,\"then\":[{\"action\":\"light_off\"},{\"action\":\"reload\"}]}],"
                 + "\"if\":[{\"sensor\":\"time\",\"from\":480,\"to\":1080,\"days\":[1,2,3,4,5]}],"
                 + "\"if_any\":false}";
-        String block = "{\"id\":\"b7tq2w9x4mna\",\"name\":\"New Bitcoin block\",\"enabled\":true,"
-                + "\"changed_at\":1761220000000,\"when\":[{\"sensor\":\"" + HEIGHT + "\","
+        String block = "{\"id\":\"b7tq2w9x4mna\",\"name\":\"New visitor\",\"enabled\":true,"
+                + "\"changed_at\":1761220000000,\"when\":[{\"sensor\":\"" + COUNT + "\","
                 + "\"event\":\"int_changes\",\"minutes\":0,\"match\":\"\",\"cooldown\":0,"
                 + "\"then\":[{\"action\":\"light_on\",\"argument\":\"255,165,0\"},"
                 + "{\"action\":\"wait\",\"seconds\":10},{\"action\":\"light_off\"}]}],"
@@ -835,7 +835,7 @@ public final class AutomationsTest {
                 {"proximity", "x", "choose the state"},
                 {"nfc_tag", "tag", "choose the state"},
                 {Automations.CAMERAS, "triggered", "choose the state"},
-                {HEIGHT, "int_changes", "choose the state"},
+                {COUNT, "int_changes", "choose the state"},
                 {"illuminance", "darker", "the level must be a number"},
         };
         for (String[] c : refused) {
@@ -921,7 +921,7 @@ public final class AutomationsTest {
     /** Changes: any new value, unavailable passed over, its own "not again within". */
     private static void testChangesTrigger() throws org.json.JSONException {
         integrations();
-        Automations.Event changes = Automations.event(HEIGHT, "int_changes");
+        Automations.Event changes = Automations.event(COUNT, "int_changes");
         require(changes != null && changes.changes && Automations.cools(changes)
                 && !Automations.conditionEvent(changes), "a number has Changes");
         require(Automations.event(ROOM, "int_changes") != null, "a text has Changes");
@@ -930,14 +930,14 @@ public final class AutomationsTest {
                 && Automations.defaultCooldown(Automations.event("nfc_tag", "tag")) == 60,
                 "a Changes starts at 0 s, a tag at 60 s");
         Automations.Rule parsed = Automations.parseRule(new org.json.JSONObject("{\"id\":\"p\","
-                + "\"when\":[{\"sensor\":\"" + HEIGHT + "\",\"event\":\"int_changes\",\"then\":"
+                + "\"when\":[{\"sensor\":\"" + COUNT + "\",\"event\":\"int_changes\",\"then\":"
                 + "[{\"action\":\"reload\"}]},{\"sensor\":\"nfc_tag\",\"event\":\"tag\",\"then\":"
                 + "[{\"action\":\"reload\"}]}]}"));
         require(parsed.whens.get(0).cooldown == 0 && parsed.whens.get(1).cooldown == 60,
                 "without the key a When takes its event's default");
 
         Rig rig = new Rig();
-        Automations.Rule block = rule(HEIGHT, "int_changes", "reload");
+        Automations.Rule block = rule(COUNT, "int_changes", "reload");
         w(block).cooldown = 10;
         require(Automations.validate(block, names()) == null && w(block).cooldown == 10,
                 "a Changes keeps its not again within");
@@ -947,21 +947,21 @@ public final class AutomationsTest {
         room.id = "r2";
         w(room).cooldown = 0;
         rig.engine.rules(java.util.Arrays.asList(block, room));
-        rig.sample(HEIGHT, Integrations.Value.unavailable(Integrations.Type.NUMBER).sample(),
+        rig.sample(COUNT, Integrations.Value.unavailable(Integrations.Type.NUMBER).sample(),
                 T0, 600);
-        rig.sample(HEIGHT, Automations.Sample.of(100), T0 + 1000, 600);
+        rig.sample(COUNT, Automations.Sample.of(100), T0 + 1000, 600);
         require(rig.ran.isEmpty(), "the first available value only seeds");
-        rig.sample(HEIGHT, Automations.Sample.of(100), T0 + 2000, 600);
+        rig.sample(COUNT, Automations.Sample.of(100), T0 + 2000, 600);
         require(rig.ran.isEmpty(), "the same value again is no change");
-        rig.sample(HEIGHT, Automations.Sample.of(101), T0 + 3000, 600);
+        rig.sample(COUNT, Automations.Sample.of(101), T0 + 3000, 600);
         require(rig.ran.size() == 1, "a new value runs");
-        rig.sample(HEIGHT, Automations.Sample.of(102), T0 + 5000, 600);
+        rig.sample(COUNT, Automations.Sample.of(102), T0 + 5000, 600);
         require(rig.ran.size() == 1, "inside its 10 s it waits");
-        rig.sample(HEIGHT, Integrations.Value.unavailable(Integrations.Type.NUMBER).sample(),
+        rig.sample(COUNT, Integrations.Value.unavailable(Integrations.Type.NUMBER).sample(),
                 T0 + 20_000, 600);
-        rig.sample(HEIGHT, Automations.Sample.of(102), T0 + 21_000, 600);
+        rig.sample(COUNT, Automations.Sample.of(102), T0 + 21_000, 600);
         require(rig.ran.size() == 1, "the waited-out value was remembered, unavailable passed over");
-        rig.sample(HEIGHT, Automations.Sample.of(103), T0 + 22_000, 600);
+        rig.sample(COUNT, Automations.Sample.of(103), T0 + 22_000, 600);
         require(rig.ran.size() == 2, "after its 10 s the next change runs");
         rig.sample(ROOM, Automations.Sample.ofText("Free"), T0 + 23_000, 600);
         rig.sample(ROOM, Automations.Sample.ofText("free"), T0 + 24_000, 600);
@@ -971,13 +971,13 @@ public final class AutomationsTest {
         require(rig.ran.size() == 4 && rig.ran.get(3).equals("r2"),
                 "a cooldown of 0 runs on every change");
         // A panel asleep across many changes sees one new value when it wakes: one run.
-        rig.sample(HEIGHT, Automations.Sample.of(109), T0 + 600_000, 600);
+        rig.sample(COUNT, Automations.Sample.of(109), T0 + 600_000, 600);
         require(rig.ran.size() == 5, "a sleep across six changes runs once");
         // An edit seeds again.
         Automations.Rule edited = block.copy();
         w(edited).cooldown = 0;
         rig.engine.rules(java.util.Arrays.asList(edited, room));
-        rig.sample(HEIGHT, Automations.Sample.of(110), T0 + 700_000, 600);
+        rig.sample(COUNT, Automations.Sample.of(110), T0 + 700_000, 600);
         require(rig.ran.size() == 5, "after an edit the first value only seeds");
     }
 
@@ -1199,30 +1199,30 @@ public final class AutomationsTest {
      */
     private static void testWhensDueTogether() {
         integrations();
-        Automations.Rule both = rule(HEIGHT, "int_changes", "light_on");
+        Automations.Rule both = rule(COUNT, "int_changes", "light_on");
         w(both).then.add(step("reload"));
         w(both).cooldown = 0;
-        Automations.When above = when(HEIGHT, "int_above", "display_on");
+        Automations.When above = when(COUNT, "int_above", "display_on");
         above.level = 10;
         both.whens.add(above);
         Rig rig = new Rig();
         rig.engine.rules(Collections.singletonList(both));
-        rig.sample(HEIGHT, Automations.Sample.of(5), T0, 600);
-        rig.sample(HEIGHT, Automations.Sample.of(20), T0 + 1000, 600);
+        rig.sample(COUNT, Automations.Sample.of(5), T0, 600);
+        rig.sample(COUNT, Automations.Sample.of(20), T0 + 1000, 600);
         require(rig.steps.equals(java.util.Arrays.asList("r1:light_on", "r1:reload",
                 "r1:display_on")), "both lists, in When order: " + rig.steps);
 
-        Automations.Rule waiting = rule(HEIGHT, "int_changes", "light_on");
+        Automations.Rule waiting = rule(COUNT, "int_changes", "light_on");
         w(waiting).cooldown = 0;
         w(waiting).then.add(waitFor(10));
         w(waiting).then.add(step("light_off"));
-        Automations.When over = when(HEIGHT, "int_above", "display_on");
+        Automations.When over = when(COUNT, "int_above", "display_on");
         over.level = 10;
         waiting.whens.add(over);
         Rig later = new Rig();
         later.engine.rules(Collections.singletonList(waiting));
-        later.sample(HEIGHT, Automations.Sample.of(5), T0, 600);
-        later.sample(HEIGHT, Automations.Sample.of(20), T0 + 1000, 600);
+        later.sample(COUNT, Automations.Sample.of(5), T0, 600);
+        later.sample(COUNT, Automations.Sample.of(20), T0 + 1000, 600);
         require(later.steps.equals(java.util.Arrays.asList("r1:light_on", "r1:display_on")),
                 "the second list starts at once, the first's Wait delays only its own rest: "
                         + later.steps);
@@ -1230,7 +1230,7 @@ public final class AutomationsTest {
         require(later.steps.equals(java.util.Arrays.asList("r1:light_on", "r1:display_on",
                 "r1:light_off")), "then the rest of the first list: " + later.steps);
         // A newer start stops every list of the older run, the one in its Wait included.
-        later.sample(HEIGHT, Automations.Sample.of(5), T0 + 20_000, 600);
+        later.sample(COUNT, Automations.Sample.of(5), T0 + 20_000, 600);
         later.at(T0 + 25_000);
         later.engine.rules(Collections.<Automations.Rule>emptyList());
         later.at(T0 + 40_000);
