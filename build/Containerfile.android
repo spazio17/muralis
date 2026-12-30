@@ -1,0 +1,46 @@
+FROM docker.io/library/ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+
+# AGP 8.13 requires JDK 17+, and 21 is the LTS that Gradle 8.14 fully supports.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        openjdk-21-jdk-headless \
+        ca-certificates curl unzip zip git \
+        file less procps \
+    && rm -rf /var/lib/apt/lists/*
+
+# A layer of its own, so a test tool added later does not rebuild the JDK layer and change the Java
+# with it.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libxml2-utils python3 \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+
+# AGP 8.13.2 needs Gradle 8.13+; 8.14.5 is the last 8.x.
+ARG GRADLE_VERSION=8.14.5
+RUN curl -fsSL -o /tmp/gradle.zip \
+        "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+    && unzip -q /tmp/gradle.zip -d /opt \
+    && mv "/opt/gradle-${GRADLE_VERSION}" /opt/gradle \
+    && rm /tmp/gradle.zip
+ENV PATH="/opt/gradle/bin:${PATH}"
+
+# The build number is the only versioning Google offers for it. sdkmanager insists on living at
+# <root>/cmdline-tools/<channel>/.
+ARG CMDLINE_TOOLS_BUILD=15859902
+RUN curl -fsSL -o /tmp/cmdline-tools.zip \
+        "https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_BUILD}_latest.zip" \
+    && mkdir -p /opt/android/cmdline-tools \
+    && unzip -q /tmp/cmdline-tools.zip -d /opt/android/cmdline-tools \
+    && mv /opt/android/cmdline-tools/cmdline-tools /opt/android/cmdline-tools/latest \
+    && rm /tmp/cmdline-tools.zip
+ENV PATH="/opt/android/cmdline-tools/latest/bin:/sdk/platform-tools:${PATH}"
+
+# --userns=keep-id runs this as a uid with no /etc/passwd entry and therefore no writable home of
+# its own.
+ENV ANDROID_SDK_ROOT=/sdk ANDROID_HOME=/sdk \
+    GRADLE_USER_HOME=/gradle HOME=/gradle
+
+WORKDIR /src
+CMD ["/bin/bash"]

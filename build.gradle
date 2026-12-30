@@ -1,0 +1,7 @@
+// AGP is pinned, so a build months later is the same build.
+plugins {
+    id 'com.android.application' version '8.13.2' apply false
+}
+
+// build/ holds this project's Containerfile.
+layout.buildDirectory = layout.projectDirectory.dir('.gradle-build')

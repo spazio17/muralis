@@ -1,0 +1,210 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The 1000 keeps the code above every earlier release and must never be lowered: Android refuses an
+// update with a lower number than the installed one. The environment comes first, because
+// scripts/gradle.sh computes both values on the host.
+def execGit = { List<String> gitArgs ->
+    try {
+        def command = (['git'] + gitArgs).execute(null, rootDir)
+        def out = command.inputStream.text.trim()
+        return command.waitFor() == 0 && !out.isEmpty() ? out : null
+    } catch (Exception ignored) {
+        return null
+    }
+}
+def muralisVersionName = System.getenv('MURALIS_VERSION_NAME')
+        ?: execGit(['describe', '--tags', '--always', '--dirty'])?.replaceFirst(/^v/, '')
+        ?: '0.0.0-unknown'
+def commitCount = execGit(['rev-list', '--count', 'HEAD'])
+def muralisVersionCode = (System.getenv('MURALIS_VERSION_CODE')
+        ?: (commitCount ? 1000 + (commitCount as Integer) : 1)) as Integer
+
+// Not a secret, but passed in, so a fork does not inherit it. Play Console prints the key wrapped
+// across lines.
+def muralisLicenseKey = (System.getenv('MURALIS_LICENSE_KEY') ?: '').replaceAll(/\s+/, '')
+
+def muralisProOverride = System.getenv('MURALIS_PRO_OVERRIDE') ?: ''
+
+// The QR carries the installed app's checksum, so a debug build could never install the Play-signed
+// APK.
+def muralisSetupApkUrl = System.getenv('MURALIS_SETUP_APK_URL') ?: ''
+
+android {
+    namespace 'org.spazio17.muralis'
+
+    signingConfigs {
+        // Kept outside this repository. Without it assembleRelease still runs and produces an
+        // unsigned APK.
+        release {
+            def keystore = file(System.getenv('MURALIS_KEYSTORE') ?: '/keys/muralis-upload.p12')
+            if (keystore.exists() && System.getenv('MURALIS_KEYSTORE_PASSWORD')) {
+                storeFile keystore
+                storeType 'PKCS12'
+                storePassword System.getenv('MURALIS_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('MURALIS_KEY_ALIAS') ?: 'muralis-upload'
+                keyPassword System.getenv('MURALIS_KEY_PASSWORD')
+                        ?: System.getenv('MURALIS_KEYSTORE_PASSWORD')
+            }
+        }
+        debug {
+            // In the container AGP's default place is lost after every run, so each build would be
+            // signed differently and could not be installed over the last. The passwords are
+            // Android's well-known debug defaults and are not secrets.
+            storeFile file("${rootDir}/.gradle/kiosk-debug.keystore")
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    // 36 is Google Play's floor for new apps and updates from 2026-08-31.
+    compileSdk 36
+
+    buildFeatures {
+        // Off by default since AGP 8.
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId 'org.spazio17.muralis'
+
+        minSdk 26
+        targetSdk 36
+
+        versionCode muralisVersionCode
+        versionName muralisVersionName
+
+        buildConfigField 'String', 'LICENSE_KEY', "\"${muralisLicenseKey}\""
+        buildConfigField 'String', 'PRO_OVERRIDE', "\"${muralisProOverride}\""
+        buildConfigField 'String', 'SETUP_APK_URL', "\"${muralisSetupApkUrl}\""
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            java {
+                srcDirs += 'src/main/integrations'
+                // Only the integrations' own tests, never an app class that ends in Test.
+                exclude { element ->
+                    element.file.path.contains('/src/main/integrations/')
+                            && element.name.endsWith('Test.java')
+                }
+            }
+        }
+    }
+
+    // A signed release with no licensing key would ship an app in which no customer can ever unlock
+    // Pro, with no error anywhere.
+    gradle.taskGraph.whenReady { graph ->
+        boolean releasing = graph.allTasks.any { it.name.toLowerCase().contains('release') }
+        boolean shippable = android.signingConfigs.release.storeFile != null
+        if (releasing && shippable && muralisLicenseKey.isEmpty()) {
+            throw new GradleException(
+                    'MURALIS_LICENSE_KEY is not set, so this signed release could never unlock '
+                    + 'Muralis Pro. Take the Base64-encoded RSA public key from Play Console '
+                    + '(Monetization setup, Licensing) and pass it in the environment, or unset '
+                    + 'the keystore to build an unsigned, non-shippable release.')
+        }
+        // A mispasted key fails as silently as a missing one.
+        if (!muralisLicenseKey.isEmpty()) {
+            try {
+                java.security.KeyFactory.getInstance('RSA').generatePublic(
+                        new java.security.spec.X509EncodedKeySpec(
+                                java.util.Base64.decoder.decode(muralisLicenseKey)))
+            } catch (Exception notAKey) {
+                throw new GradleException('MURALIS_LICENSE_KEY is set but is not a valid '
+                        + 'Base64-encoded RSA public key (' + notAKey.message + '). Re-copy it '
+                        + 'from Play Console, Monetization setup, Licensing.', notAKey)
+            }
+        }
+    }
+
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+abstract class IntegrationRegistryTask extends DefaultTask {
+    @InputDirectory
+    abstract DirectoryProperty getIntegrations()
+
+    @InputFile
+    abstract RegularFileProperty getGenerator()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @javax.inject.Inject
+    abstract ExecOperations getExecOperations()
+
+    @TaskAction
+    void generate() {
+        execOperations.exec {
+            commandLine 'python3', generator.get().asFile.path, integrations.get().asFile.path,
+                    outputDir.get().asFile.path
+        }
+    }
+}
+
+def integrationRegistry = tasks.register('generateIntegrationRegistry', IntegrationRegistryTask) {
+    integrations = layout.projectDirectory.dir('src/main/integrations')
+    generator = rootProject.layout.projectDirectory.file('scripts/integration-registry.py')
+    outputDir = layout.buildDirectory.dir('generated/integrations')
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.java.addGeneratedSourceDirectory(integrationRegistry,
+                IntegrationRegistryTask::getOutputDir)
+    }
+}
+
+dependencies {
+    implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
+
+    // Play requires at least 8.x for new apps and updates from 2026-08-31.
+    implementation 'com.android.billingclient:billing:8.3.0'
+
+    // ZXing's core, for the QR codes (Apache 2.0).
+    implementation 'com.google.zxing:core:3.5.3'
+
+    // Android has ChaCha20-Poly1305 only from Android 9 and X25519 from 13. BouncyCastle is used
+    // directly, no provider registered (MIT licence).
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.87'
+
+    // For the cameras that only speak RTSP (Apache 2.0). No media3-ui: the view is the app's own.
+    implementation 'androidx.media3:media3-exoplayer:1.8.0'
+    implementation 'androidx.media3:media3-exoplayer-rtsp:1.8.0'
+
+    // Play Billing pulls in androidx.fragment 1.1.0, which the Play Console reports as outdated.
+    // 1.3.6 is the last without Kotlin: later ones bring the Kotlin runtime, and from 1.9 a startup
+    // provider and an exported receiver.
+    constraints {
+        implementation('androidx.fragment:fragment:1.3.6') {
+            because 'Play Console reports fragment 1.1.0, which billing drags in, as outdated'
+        }
+    }
+
+    testImplementation 'junit:junit:4.13.2'
+}
