@@ -14,4 +14,4 @@ the PolyForm Shield License in `LICENSE.md` covers Muralis's own code only.
 | [Archivo](https://github.com/Omnibus-Type/Archivo) and [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/), as outlines in the parking screen's picture | the poster's lettering | SIL Open Font License 1.1 |
 | Material Symbols shapes, redrawn as the app's glyphs | icons | Apache License 2.0 |
 
-The app's About screen credits Eclipse Paho, ZXing, the Android robot and the Material Symbols shapes for the person using it.
+The app's About screen credits Eclipse Paho, ZXing, Bouncy Castle, AndroidX Media3, the Android robot and the Material Symbols shapes for the person using it.

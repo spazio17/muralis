@@ -14306,6 +14306,8 @@ public final class KioskActivity extends Activity {
                 {{"Credits"},
                         {"Eclipse Paho", "MQTT client (EPL/EDL)"},
                         {"ZXing", "QR codes (Apache 2.0)"},
+                        {"Bouncy Castle", "ESPHome encryption (Bouncy Castle Licence)"},
+                        {"AndroidX Media3", "RTSP cameras (Apache 2.0)"},
                         {"Android robot", context.getString(R.string.android_robot_attribution)},
                         {"Icons", "After Material Symbols by Google (Apache 2.0)"}},
         };
