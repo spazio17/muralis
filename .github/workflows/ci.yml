@@ -1,0 +1,51 @@
+# Not on every push to every branch, or a pull request's push would be built twice. Pull requests
+# from forks are built by integration-contribution.yml.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # versionName comes from git describe and versionCode from the commit count, so a shallow
+          # clone would produce a wrong version.
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Host tests
+        run: |
+          # The runner image usually ships it, and apt-get update is slow.
+          command -v xmllint >/dev/null || {
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends libxml2-utils
+          }
+          scripts/test-host.sh
+
+      - name: Lint
+        run: ./gradlew --no-daemon lint
+
+      # Unsigned without the release secrets: this is for a keep rule that stops covering Paho, or a
+      # resource the shrinker drops.
+      - name: Build the release APK
+        run: ./gradlew --no-daemon assembleRelease

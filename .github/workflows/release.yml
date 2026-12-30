@@ -1,0 +1,143 @@
+# A version typed by hand is used as typed: only a person knows when something was gained or lost
+# that others would notice.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Leave empty for the next patch of the latest release. Type e.g. 0.5.0 for anything more than a fix.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Refuse to release anything but main
+        run: |
+          if [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "Releases come from main; this ran on $GITHUB_REF_NAME." >&2
+            exit 1
+          fi
+
+      - name: Decide the version
+        id: version
+        env:
+          TYPED: ${{ inputs.version }}
+        run: |
+          latest=$(git tag -l 'v*' --sort=-v:refname | head -n 1 | sed 's/^v//')
+          if [ -n "$TYPED" ]; then
+            echo "$TYPED" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || {
+              echo "Not a semantic version: $TYPED (expected e.g. 0.5.0)" >&2; exit 1; }
+            version=$TYPED
+          else
+            [ -n "$latest" ] || { echo "No release exists yet; type the first version." >&2; exit 1; }
+            version=$(echo "$latest" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
+          fi
+          # Otherwise the tag would already exist or sort behind one that does.
+          if [ -n "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$version" | sort -V | tail -n 1)" != "$version" -o "$latest" = "$version" ]; then
+            echo "$version is not newer than the latest release, $latest." >&2; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing $version (latest was ${latest:-none})."
+
+      - name: Create the tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag -a "v$VERSION" -m "Muralis $VERSION"
+          git push origin "v$VERSION"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Host tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxml2-utils
+          scripts/test-host.sh
+
+      # Compared with that repository's main branch, not with the published site, which can lag
+      # behind a merge.
+      - name: Legal texts must match the canonical muralis-site copies
+        run: |
+          for name in privacy.txt terms.txt; do
+            curl -fsSL --retry 3 \
+              "https://raw.githubusercontent.com/spazio17/muralis-site/main/legal/$name" \
+              -o "$RUNNER_TEMP/$name"
+            cmp "app/src/main/res/raw/$name" "$RUNNER_TEMP/$name" || {
+              echo "res/raw/$name differs from muralis-site legal/$name." >&2
+              echo "Edit the canonical text in muralis-site, run scripts/sync-legal.sh here, and merge both before releasing." >&2
+              exit 1
+            }
+          done
+
+      - name: Restore the signing keys
+        env:
+          UPLOAD_KEYSTORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          # With the password missing the build still succeeds and produces an unsigned bundle,
+          # which Play only tells you at upload.
+          MURALIS_KEYSTORE_PASSWORD: ${{ secrets.MURALIS_KEYSTORE_PASSWORD }}
+          # A release built without it can never verify a purchase.
+          MURALIS_LICENSE_KEY: ${{ secrets.MURALIS_LICENSE_KEY }}
+        run: |
+          for name in UPLOAD_KEYSTORE_B64 MURALIS_KEYSTORE_PASSWORD MURALIS_LICENSE_KEY; do
+            if [ -z "$(eval "printf '%s' \"\$$name\"")" ]; then
+              echo "$name secret is missing." >&2; exit 1
+            fi
+          done
+          printf '%s' "$UPLOAD_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/muralis-upload.p12"
+
+      - name: Build the AAB
+        env:
+          MURALIS_KEYSTORE: ${{ runner.temp }}/muralis-upload.p12
+          MURALIS_KEYSTORE_PASSWORD: ${{ secrets.MURALIS_KEYSTORE_PASSWORD }}
+          MURALIS_KEY_ALIAS: muralis-upload
+          MURALIS_LICENSE_KEY: ${{ secrets.MURALIS_LICENSE_KEY }}
+        run: ./gradlew --no-daemon bundleRelease
+
+      # The artifact and not the inputs: a keystore at the wrong path or an alias that is not in it
+      # lands here too.
+      - name: The AAB must be signed
+        run: |
+          unzip -l app/build/outputs/bundle/release/app-release.aab \
+            | grep -qE 'META-INF/.*\.(RSA|EC|DSA)$' || {
+              echo "The AAB is unsigned; Play would reject it at upload." >&2; exit 1; }
+
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cp app/build/outputs/bundle/release/app-release.aab "muralis-$VERSION.aab"
+          # GitHub writes each pull request's title into its merge commit. A branch catching up with
+          # main is a merge with an empty body and drops out.
+          previous=$(git describe --tags --match 'v*' --abbrev=0 "v$VERSION^" 2>/dev/null || true)
+          range=${previous:+$previous..}v$VERSION
+          git log --merges --reverse --format='%b' "$range" | grep -v '^$' | sed 's/^/- /' > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            git log --no-merges --reverse --format='- %s' "$range" > release-notes.md
+          fi
+          gh release create "v$VERSION" \
+            --title "Muralis $VERSION" \
+            --notes-file release-notes.md \
+            "muralis-$VERSION.aab"
+
+      - name: Note the description's length for Play Console
+        run: |
+          count=$(wc -m < release-notes.md)
+          echo "Release description: $count characters. Play Console's What's new box takes 500." >> "$GITHUB_STEP_SUMMARY"
