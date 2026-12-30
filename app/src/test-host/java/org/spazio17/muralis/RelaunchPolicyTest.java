@@ -11,6 +11,7 @@ public final class RelaunchPolicyTest {
         testOrdinaryInstallIsLeftAlone();
         testYoungServiceWaits();
         testLiveActivityIsLeftAlone();
+        testOneOfTwoScreensClosingIsNotGone();
         testWaitsForSetupAndUnlock();
         testRelaunchesAfterForceStop();
         testFloorStopsAThrash();
@@ -39,6 +40,19 @@ public final class RelaunchPolicyTest {
     private static void testLiveActivityIsLeftAlone() {
         require(RelaunchPolicy.decide(true, SETTLED, true, true, 1_000_000L, 0L)
                 == RelaunchPolicy.Verdict.ON_SCREEN, "a live activity was relaunched over");
+    }
+
+    private static void testOneOfTwoScreensClosingIsNotGone() {
+        KioskRuntimeState.dashboardCreated();
+        KioskRuntimeState.dashboardCreated();
+        KioskRuntimeState.dashboardDestroyed();
+        require(RelaunchPolicy.decide(true, SETTLED, KioskRuntimeState.dashboardAlive(), true,
+                1_000_000L, 0L) == RelaunchPolicy.Verdict.ON_SCREEN,
+                "one of two screens closed and the other was relaunched over");
+        KioskRuntimeState.dashboardDestroyed();
+        require(RelaunchPolicy.decide(true, SETTLED, KioskRuntimeState.dashboardAlive(), true,
+                1_000_000L, 0L) == RelaunchPolicy.Verdict.RELAUNCH,
+                "the last screen closed and nothing brought the dashboard back");
     }
 
     private static void testWaitsForSetupAndUnlock() {

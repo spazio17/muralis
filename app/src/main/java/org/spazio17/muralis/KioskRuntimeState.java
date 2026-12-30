@@ -28,7 +28,7 @@ final class KioskRuntimeState {
     private static volatile String httpAdminDownReason = "";
     private static volatile String overlayText = "";
     private static volatile String overlayHtml = "";
-    private static volatile boolean dashboardAlive;
+    private static final AtomicInteger openDashboards = new AtomicInteger();
     private static volatile boolean activityInFront;
 
     static void publishActivityInFront(boolean inFront) { activityInFront = inFront; }
@@ -306,8 +306,13 @@ final class KioskRuntimeState {
         return automations;
     }
 
-    static void publishDashboardAlive(boolean alive) {
-        dashboardAlive = alive;
+    /** Counted, because Android can create a second dashboard before it destroys the first. */
+    static void dashboardCreated() {
+        openDashboards.incrementAndGet();
+    }
+
+    static void dashboardDestroyed() {
+        openDashboards.decrementAndGet();
     }
 
     private static volatile boolean screensaverActive;
@@ -356,7 +361,7 @@ final class KioskRuntimeState {
     }
 
     static boolean dashboardAlive() {
-        return dashboardAlive;
+        return openDashboards.get() > 0;
     }
 
     static boolean operatorOnScreen() {
