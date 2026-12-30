@@ -13,7 +13,7 @@ jobs:
     if: github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: The pull request changes one integration's folder and nothing else
@@ -42,7 +42,7 @@ jobs:
           fi
       - name: The folder is a valid integration
         run: python3 scripts/integration-registry.py app/src/main/integrations "$RUNNER_TEMP/registry"
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'

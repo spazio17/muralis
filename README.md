@@ -1,3 +1,5 @@
+<img src="store-assets/icon.svg" width="96" height="96" alt="Muralis logo">
+
 # Muralis
 
 A self-recovering Android kiosk launcher that turns a tablet into a wall panel for any web page,
