@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The texts are verbatim copies of the canonical ones in the muralis-site repository: edit
+     them there and run scripts/sync-legal.sh here. Not string resources, because aapt collapses
+     the newlines of a <string>. -->
+<resources>
+    <string name="privacy_policy_title">Privacy policy</string>
+    <string name="terms_title">Terms and conditions</string>
+    <string name="legal_also_published">This document is also published at %1$s</string>
+    <string name="legal_privacy_url">https://muralis.spazio17.org/privacy/</string>
+    <string name="legal_terms_url">https://muralis.spazio17.org/terms/</string>
+</resources>

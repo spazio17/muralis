@@ -1,0 +1,91 @@
+Terms for Muralis, a kiosk app that shows what you choose on hardware you own.
+
+USING THE APP
+
+Install and run Muralis on as many devices as you like, whether you own them or administer them for somebody else, for private or commercial purposes. You do not need an account, you do not need to register, and this does not expire.
+
+THE SOURCE CODE
+
+Muralis's source code is published under the PolyForm Shield License 1.0.0 (https://polyformproject.org/licenses/shield/1.0.0). In short: you may read it, learn from it, change it and use parts of it in your own projects, for any purpose except a product that competes with Muralis or with its paid editions, even a free one. The licence gives no right to use the name Muralis or its icon for another product. This summary is a help; the licence file published with the code is what decides.
+
+These terms add two rules of their own: you may not remove or work around the lock of a paid edition, and you may not pass Muralis off as your own work. Being paid to install and set up Muralis for others is welcome.
+
+Juri Calleri holds the copyright to Muralis. Contributors keep the copyright of their contributions and license them to him, as the contribution guide published with the code says. Parts that come from other projects keep their own licences, listed with the code.
+
+Required Notice: Copyright 2026 Juri Calleri (spazio17) and the Muralis contributors (https://github.com/spazio17/muralis)
+
+MURALIS PRO
+
+Everything one panel does is free and stays free, on every panel you own, with no limit on how many. Each free panel stands on its own.
+
+Muralis Pro is a one time purchase for the fleet: up to six panels managed together from any of them, with no cloud and no server of ours. It belongs to the Google account that bought it, not to a device. Panels without a Google account take part through the panel or phone that holds the account: each time that device confirms the purchase, Pro stays on the other panels for thirty days, so it must be reachable on your network at least once a month. It does not expire and there is nothing to renew. It cannot be transferred, resold, or shared with another account.
+
+A panel without Pro is not nagged, not watermarked, and not degraded: it does everything on its own, and it can still be added to a fleet that has Pro.
+
+WHAT THE APP DOES TO THE DEVICE
+
+Muralis is designed to take over a device. When granted device-owner status it becomes the home app, keeps the screen on its own task so other apps cannot be reached, turns off the system's ways around the kiosk (such as the notification shade, the lock screen and starting in safe mode), allows only the system's own keyboards and accessibility services besides the keyboard in use, keeps the screen on while charging, and grants itself the permissions its features use. Each feature still stays off until you switch it on.
+
+This is the intended behaviour of a kiosk, and you should understand it before provisioning a device you rely on for anything else.
+
+GETTING BACK OUT
+
+There is always an escape route, and it does not require a cable: a series of corner taps that you record at the first start releases the kiosk and returns the system launcher. The combinations are shown in the app's settings. Change them if you like, and remember what you changed them to.
+
+REMOVING DEVICE-OWNER STATUS
+
+Device-owner status cannot be granted to an already-configured device, and removing it may require a factory reset. Provision deliberately.
+
+WHAT IS NOT PROMISED
+
+Muralis is provided as is, without warranty of any kind. It is not suitable for any purpose where failure to display information could cause harm to people or property. Do not use it as the sole interface to safety equipment, medical devices, alarms, or anything that must be operable in an emergency.
+
+The dashboard it displays is not part of Muralis. Its availability, correctness and security are yours or its provider's responsibility.
+
+REMOTE CONTROL
+
+Muralis can be controlled from your network: through its web administration, protected by the password you set, and through the other channels you switch on, such as MQTT, protected by your broker. Anyone who passes these checks can change what the panel shows and restart it, so choose a strong password, keep your broker's access tight, and do not reuse a password you use anywhere else. The web administration uses an encrypted connection (HTTPS) and never takes the password over an unencrypted one: while it cannot use its certificate, for example after a restart until the device is first unlocked, it stays closed. MQTT is unencrypted unless you switch on encryption (TLS) for a broker that offers it. Use these channels only on a network you trust, and reach them over a VPN rather than by opening a port to the internet.
+
+PICTURES
+
+What a panel shows, pictures and pages included, is your responsibility: make sure you have the right to show it where the panel is. Muralis grants no rights to anything it shows.
+
+PEOPLE IN THE ROOM
+
+If you switch on a feature that observes the room or the people in it, such as a camera, a microphone or a scan for nearby devices, you must tell the people there, and follow the law that applies where the panel is.
+
+OTHER SERVICES
+
+An integration uses your own account and key with the service it calls, under that service's terms. Muralis is not part of those services and is not responsible for them, for what they answer or for whether they keep working. The integrations themselves are part of the app and come under these terms and its licence.
+
+BUYING, AND GETTING YOUR MONEY BACK
+
+Muralis Pro is sold by Google, not by the developer. Google takes the payment, issues the receipt, handles the tax, and handles refunds under Google Play's refund policy and the consumer law where you live. You may also write to the developer, who can refund a purchase through Google Play. The developer never sees your payment details.
+
+LIABILITY
+
+To the maximum extent permitted by law, the developer is not liable for any loss arising from use of this software, including loss of data, loss of use, or any indirect or consequential loss.
+
+Nothing in these terms limits liability for death or personal injury, for intent, or for gross negligence, and nothing in them limits any liability that the law does not allow to be limited. Where a court finds part of this section unenforceable, the rest still stands.
+
+WHAT THESE TERMS CANNOT TAKE AWAY
+
+If you are in the European Union, you keep the rights the law gives you whatever this document says. In particular you may make a backup copy, and you may decompile the app as far as is necessary to make it work with other software, whatever else these terms say. Your statutory rights as a consumer are unaffected.
+
+CHANGES
+
+These terms may change with new versions of the app. The version they apply to is shown on the About screen.
+
+These terms were last updated on 23 October 2026.
+
+GOVERNING LAW
+
+Austrian law applies, and the courts of Vienna, Austria have jurisdiction.
+
+If you are a consumer, that cannot be used against you: you keep the protection of the law of the country you live in, and you may bring a claim in the courts there. A clause choosing one country's courts does not override that.
+
+CONTACT
+
+Juri Calleri, Vienna, Austria. spazio17@protonmail.com.
+
+A postal address is published on the imprint at muralis.spazio17.org. It is kept in that one place rather than repeated here, so that changing it does not need a new release of the app.

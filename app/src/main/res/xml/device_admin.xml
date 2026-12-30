@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Without force-lock DevicePolicyManager.lockNow() throws SecurityException. Nothing broader
+     is declared. -->
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <disable-keyguard-features />
+        <force-lock />
+    </uses-policies>
+</device-admin>

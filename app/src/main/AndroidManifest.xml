@@ -1,0 +1,199 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Absent on purpose, and not to be added: DEVICE_POWER, REBOOT, STATUS_BAR and
+     WRITE_SECURE_SETTINGS, which are signature-only, and android:persistent, which is for
+     system apps. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- RECEIVER_NOT_EXPORTED is only API 33: without this any installed app could repoint,
+         blank or dim the kiosk on an older Android. -->
+    <permission
+        android:name="org.spazio17.muralis.permission.UI_CONTROL"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="org.spazio17.muralis.permission.UI_CONTROL" />
+
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- While the display sleeps, Wi-Fi drops the panels' announcements unless this lock is
+         held. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- Required from API 34 in addition to FOREGROUND_SERVICE. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- From Android 11 a stopped activity may use the camera or the microphone only through a
+         foreground service of that type. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The system picker is no way: it takes a locked panel outside Muralis, and it cannot
+         open in the web admin on another computer. READ_MEDIA_IMAGES needs a declaration under
+         Play's photo and video policy. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Without it Android 14 grants READ_MEDIA_IMAGES for the session only and asks again at
+         the next start. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <!-- A Bluetooth scan declared "never for location" hears no iBeacon from Android 12 on; no
+         position is ever read. CAMERA, RECORD_AUDIO and their foreground types need
+         declarations in the Play Console. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <!-- Both, as Android 12 requires of an app that needs the precise one. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- The WebView refuses to open the microphone for a page without it. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Not granted by installing: the person allows it in Android's settings. -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- App lock: the corner windows of the escape combinations and the status light's frame
+         lie over the chosen app. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- From API 30 Muralis cannot find the launcher without this. Not QUERY_ALL_PACKAGES,
+         which Google wants justified. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+        <!-- From Android 11 an app sees no speech engine it has not declared here. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <!-- Not required, so Play offers Muralis on TVs; leanback is declared not required so
+         phones and tablets keep it. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.faketouch" android:required="false" />
+    <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />
+    <uses-feature android:name="android.software.webview" android:required="true" />
+    <!-- ACCESS_WIFI_STATE makes Play treat android.hardware.wifi as required and hide the app
+         from a device without Wi-Fi. -->
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <!-- BLUETOOTH implies android.hardware.bluetooth, and CAMERA implies
+         android.hardware.camera and its autofocus, which camera.any does not cancel. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+
+    <application
+        android:name=".MuralisApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:directBootAware="true"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/banner"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Muralis"
+        android:usesCleartextTraffic="true">
+        <!-- App-wide on purpose: a dashboard on a home network is typically plain http, and its
+             host is whatever the operator types, so a static network-security-config cannot
+             list it. -->
+
+        <receiver
+            android:name=".KioskDeviceAdminReceiver"
+            android:description="@string/device_admin_description"
+            android:label="@string/device_admin_label"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- From Android 12 the setup wizard asks the downloaded app which mode it wants and
+             whether it is compliant, and fails the enrolment when either screen is missing.
+             BIND_DEVICE_ADMIN lets only the setup start them. -->
+        <activity
+            android:name=".ProvisioningModeActivity"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.app.action.GET_PROVISIONING_MODE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".PolicyComplianceActivity"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.app.action.ADMIN_POLICY_COMPLIANCE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- No excludeFromRecents: on an ordinary install the recents card is how people close
+             an app. -->
+        <activity
+            android:name=".KioskActivity"
+            android:configChanges="density|fontScale|keyboard|keyboardHidden|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:directBootAware="false"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="fullSensor"
+            android:windowSoftInputMode="adjustResize">
+            <!-- No android:priority: on a HOME filter it only works for a platform-signed app
+                 in the system image. HOME is claimed at runtime in pinAsHomeActivity(). -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".BootReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.USER_UNLOCKED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- A Play submission using specialUse must justify it in the console. -->
+        <service
+            android:name=".KioskService"
+            android:directBootAware="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|camera|microphone|location">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent single-purpose kiosk launcher supervising a web page or an app on wall-mounted hardware." />
+        </service>
+    </application>
+</manifest>

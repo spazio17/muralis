@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resource ids, so they never collide with the platform's own accessibility actions. -->
+<resources>
+    <item name="held_move_up" type="id" />
+    <item name="held_move_down" type="id" />
+    <item name="segment_state" type="id"/>
+    <item name="camera_streams" type="id"/>
+    <item name="menu_chosen" type="id"/>
+    <item name="menu_open" type="id"/>
+</resources>
