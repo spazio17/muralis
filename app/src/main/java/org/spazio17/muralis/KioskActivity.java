@@ -517,7 +517,7 @@ public final class KioskActivity extends Activity {
         super.onCreate(state);
         // First: the service's supervisor relaunches the dashboard when no instance exists, and
         // must not do so over one that is halfway through onCreate.
-        KioskRuntimeState.publishDashboardAlive(true);
+        KioskRuntimeState.dashboardCreated();
         mainHandler.postDelayed(screensaverClock, SCREENSAVER_TICK_MS);
         // The platform's own focused shade is too faint on a TV, so the control in focus wears a
         // ring.
@@ -773,7 +773,7 @@ public final class KioskActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        KioskRuntimeState.publishDashboardAlive(false);
+        KioskRuntimeState.dashboardDestroyed();
         mainHandler.removeCallbacksAndMessages(null);
         if (statsOverApp != null) {
             AppLock.removeOver(this, statsOverApp);

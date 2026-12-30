@@ -373,6 +373,12 @@ javac -d "${test_dir}/stats" \
     "${pure_java_dir}/ServerProbePolicy.java" \
     "${pure_java_dir}/EscapeSequence.java" \
     "${pure_java_dir}/RelaunchPolicy.java" \
+    "${pure_java_dir}/KioskRuntimeState.java" \
+    "${host_test_dir}/HostJson.java" \
+    "${pure_java_dir}/TinyJson.java" \
+    "${host_test_dir}/../../json/JSONException.java" \
+    "${host_test_dir}/../../json/JSONObject.java" \
+    "${host_test_dir}/../../json/JSONArray.java" \
     "${host_test_dir}/SystemStatsTest.java" \
     "${host_test_dir}/RecyclePolicyTest.java" \
     "${host_test_dir}/RecoveryPolicyTest.java" \
